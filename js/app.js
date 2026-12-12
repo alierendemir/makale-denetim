@@ -12,7 +12,7 @@ import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.2';
+const VERSION = '1.2.3';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -371,6 +371,53 @@ function reportText() {
   return lines.join('\n');
 }
 
+// Rapor özeti: paylaşım menüsünde (WhatsApp, e-posta vb.) okunabilir uzunlukta tutulur.
+function reportSummary() {
+  const results = state.results.filter(Boolean);
+  const sc = scoreArticle(results, state.extraFindings);
+  const a = state.article;
+  const lines = ['Makale Denetim raporu özeti'];
+  if (a.title) lines.push(`Makale: ${a.title}`);
+  if (a.doi) lines.push(`DOI: ${a.doi}`);
+  lines.push(`Puan: ${sc.score ?? '-'} / 5 (${sc.label})`);
+  lines.push(`${sc.total} kaynak denetlendi. Ciddi: ${sc.counts.problem || 0}, uyarı: ${sc.counts.warn || 0}, doğrulanamadı: ${sc.counts.unverified || 0}, uygun: ${sc.counts.ok || 0}.`);
+  const bad = results.filter((r) => r.status === 'problem' || r.status === 'warn');
+  if (bad.length) {
+    lines.push('');
+    lines.push('Öne çıkan bulgular:');
+    for (const r of bad.slice(0, 8)) {
+      const first = r.issues.find((i) => i.severity !== 'info') || r.issues[0];
+      const t = first ? first.text : '';
+      lines.push(`[${r.ref.id}] ${shorten(r.ref.raw, 90)}`);
+      if (t) lines.push(`   ${shorten(t, 220)}`);
+    }
+    if (bad.length > 8) lines.push(`… ve ${bad.length - 8} kaynak daha.`);
+  }
+  lines.push('');
+  lines.push('Bu otomatik bir ön taramadır, bulgular kaynağın aslından kontrol edilmelidir.');
+  return lines.join('\n');
+}
+
+function shorten(t, n) {
+  t = String(t || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
+}
+
+const APP_URL = new URL('./', location.href).href;
+
+// Telefonun kendi paylaşım menüsünü açar, desteklenmiyorsa metni panoya kopyalar.
+async function share({ title, text, url }) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ title, text, url });
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  await copy([text, url].filter(Boolean).join('\n'));
+}
+
 function downloadReport() {
   const blob = new Blob([reportText()], { type: 'text/plain;charset=utf-8' });
   const a = document.createElement('a');
@@ -577,6 +624,7 @@ function bind() {
     }
   });
   $('#copyReport').addEventListener('click', () => copy(reportText()));
+  $('#shareReport').addEventListener('click', () => share({ title: 'Makale Denetim raporu', text: reportSummary(), url: APP_URL }));
   $('#downloadReport').addEventListener('click', downloadReport);
   $('#printReport').addEventListener('click', () => {
     $$('#refList details').forEach((d) => (d.open = true));
@@ -655,6 +703,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
   deferredPrompt = e;
   $('#installBtn').hidden = false;
 });
+$('#shareApp').addEventListener('click', () => share({ title: 'Makale Denetim', text: 'Makale kaynakçalarını ücretsiz denetleyen uygulama, üyelik gerektirmez.', url: APP_URL }));
 $('#installBtn').addEventListener('click', async () => {
   if (!deferredPrompt) return;
   deferredPrompt.prompt();

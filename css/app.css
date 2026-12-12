@@ -73,6 +73,7 @@ h2 { margin: 0 0 6px; font-size: 1.2rem; }
 h3 { margin: 4px 0 8px; font-size: 1.05rem; }
 .muted { color: var(--muted); }
 .small { font-size: .85rem; }
+.topbar-actions { display: flex; gap: 6px; align-items: center; }
 label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
 label.inline { display: flex; gap: 8px; align-items: center; font-weight: 500; }
 input[type="text"], input[type="url"], input[type="search"], input[type="number"], select, textarea {

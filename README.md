@@ -13,6 +13,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - Her kaynağı **OpenAlex**, **Crossref** ve **Semantic Scholar**'da arar. DOI varsa DOI'yi çözer, yoksa künyeyle arar.
 - Kitapları **Google Books** ve **Open Library**'de arar. ISBN varsa onunla, yoksa başlık ve yazarla arar. Kitap bölümlerinde bölümün yer aldığı kitabı arar. Kitapyurdu'nun açık bir arayüzü olmadığı için onun için arama bağlantısı verir.
 - **Karışık künyeleri** yakalar. Dergi makalesi olarak kayıtlı bir başlık künyede yayınevi ile verilmişse uyarır, makale kaydını ve aynı metni içeren derleme kitabı kaynaklarıyla gösterir. Örnek: Bourdieu'nun 1983 tarihli Poetics makalesinin Columbia University Press künyesiyle verilmesi.
+- **Paylaş** tuşları telefonun kendi paylaşım menüsünü açar. Üstteki tuş uygulamanın bağlantısını, sonuç ekranındaki tuş rapor özetini paylaşır. Paylaşım menüsü olmayan tarayıcıda metin panoya kopyalanır.
 - Başlığı, yazarları ve yılı bulunan kayıtla karşılaştırır. Şunları işaretler:
   - hiçbir veri tabanında bulunamayan kaynaklar (künye hatası ya da uydurma kaynak olasılığı),
   - başka bir yayına ait ya da çözülemeyen DOI'ler,
