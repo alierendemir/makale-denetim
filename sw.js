@@ -1,6 +1,6 @@
 // Uygulama dosyalarını önbelleğe alır, böylece uygulama bağlantı zayıfken de açılır.
 // Veri tabanı sorguları önbelleğe alınmaz, her zaman güncel sonuç istenir.
-const CACHE = 'makale-denetim-v1.1.0';
+const CACHE = 'makale-denetim-v1.1.1';
 const ASSETS = [
   './',
   'index.html',
@@ -26,7 +26,7 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((a) => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -38,9 +38,9 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Önce ağ, olmazsa önbellek: güncellemeler hemen görünür
+  // Önce ağ (tarayıcı önbelleğini atlayarak), olmazsa önbellek: güncellemeler hemen görünür
   e.respondWith(
-    fetch(e.request)
+    fetch(new Request(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }))
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
