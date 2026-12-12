@@ -89,3 +89,16 @@ test('kitaplar için Kitapyurdu bağlantısı verilir', () => {
   const k = links.find((l) => l.label === 'Kitapyurdu');
   assert.ok(k && k.url.startsWith('https://www.kitapyurdu.com/'));
 });
+
+test('alt başlığı olmayan kitap kaydı ana başlıkla eşleşir, bilgi notları puanı düşürmez', async () => {
+  const { compare } = await import('../js/lookup.js');
+  const { scoreArticle } = await import('../js/score.js');
+  const [ref] = parseBibliography('Göle, N. (1991). Modern mahrem: Medeniyet ve örtünme. Metis.');
+  const c = compare(ref, { title: 'Modern mahrem', authors: ['Nilüfer Göle'], year: 1992 });
+  assert.ok(c.titleSim >= 0.8, `benzerlik ${c.titleSim}`);
+  const results = Array.from({ length: 12 }, (_, i) => ({
+    status: i < 2 ? 'unverified' : 'ok',
+    issues: i < 2 ? [{ severity: 'minor', code: 'book' }] : [{ severity: 'minor', code: 'year-edition' }],
+  }));
+  assert.equal(scoreArticle(results).score, 5);
+});

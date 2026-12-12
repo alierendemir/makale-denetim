@@ -316,7 +316,18 @@ export function compare(ref, rec) {
   const titles = [rec.title, ...(rec.altTitles || [])].filter(Boolean);
   // Başlık ayrıştırılamadıysa ya da yanlış ayrıştırıldıysa kayıt başlığının kelimelerini ham künyede de ara
   const rawText = ref.raw.replace(/https?:\/\/\S+/g, ' ');
-  const tSim = Math.max(0, ...titles.map((x) => Math.max(t.length >= 8 ? titleSim(t, x) : 0, titleSim(x, rawText) * 0.9)));
+  // Kayıtta alt başlık yoksa künyedeki ana başlıkla da karşılaştır ("Modern mahrem: Medeniyet ve örtünme" ile "Modern mahrem")
+  const tMain = t.includes(':') ? t.split(':')[0].trim() : '';
+  const tSim = Math.max(
+    0,
+    ...titles.map((x) =>
+      Math.max(
+        t.length >= 8 ? titleSim(t, x) : 0,
+        titleSim(x, rawText) * 0.9,
+        tMain.length >= 6 && !x.includes(':') ? titleSim(tMain, x) * 0.97 : 0,
+      ),
+    ),
+  );
   const au = authorOverlap(ref.authors, rec.authors);
   const yd = ref.year && rec.year ? Math.abs(ref.year - rec.year) : null;
   let score = tSim;

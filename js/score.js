@@ -5,6 +5,10 @@ import { normalizeForDupes } from './lookup.js';
 
 export const WEIGHTS = { serious: 1, moderate: 0.45, minor: 0.1, info: 0 };
 
+// Yalnız bilgi veren notlar puanı düşürmez: kitabın başka baskısı, bir yıllık çevrim içi ve basılı farkı,
+// veri tabanlarında eksik olabilecek Türkçe yayınlar, kitaplar, tezler ve web kaynakları.
+export const NEUTRAL = new Set(['year-edition', 'year1', 'book', 'notfound-tr', 'thesis', 'web', 'chapter-book', 'doi-suggest']);
+
 /** Kaynak sonuçları ve isteğe bağlı ek bulgulardan puan hesaplar. */
 export function scoreArticle(results, extraFindings = []) {
   const n = results.length;
@@ -17,7 +21,7 @@ export function scoreArticle(results, extraFindings = []) {
     // Her kaynak en fazla 1 puanlık ağırlık taşır
     let w = 0;
     for (const i of r.issues) {
-      w += WEIGHTS[i.severity] || 0;
+      if (!NEUTRAL.has(i.code)) w += WEIGHTS[i.severity] || 0;
       if (i.severity === 'serious') serious++;
       if (i.code === 'retracted') retracted++;
     }
