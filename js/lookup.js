@@ -3,6 +3,7 @@
 // Bulunan kaydı künyeyle karşılaştırır.
 
 import { getJson, titleSim, authorOverlap, currentYear, fold } from './util.js';
+import { publisherOf } from './refparse.js';
 
 const OA = 'https://api.openalex.org';
 const CR = 'https://api.crossref.org';
@@ -51,6 +52,9 @@ export function fromOpenAlex(w) {
     url: w.doi || w.id,
     pdfUrl: w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || null,
     landingUrl: w.primary_location?.landing_page_url || null,
+    volume: w.biblio?.volume || '',
+    issue: w.biblio?.issue || '',
+    pages: [w.biblio?.first_page, w.biblio?.last_page].filter(Boolean).join('-'),
   };
 }
 
@@ -79,6 +83,9 @@ export function fromCrossref(it) {
     // Bu yüzden geri çekilme bilgisi OpenAlex'ten alınır.
     retracted: false,
     url: it.DOI ? `https://doi.org/${it.DOI}` : it.URL,
+    volume: it.volume || '',
+    issue: it.issue || '',
+    pages: it.page || '',
   };
 }
 
@@ -134,6 +141,7 @@ export function fromOpenLibrary(d, refYear) {
     orcids: [],
     doi: null,
     venue: (d.publisher || [])[0] || '',
+    publishers: d.publisher || [],
     type: 'book',
     retracted: false,
     url: d.key ? `https://openlibrary.org${d.key}` : null,
@@ -352,6 +360,35 @@ export function isTurkish(ref) {
   return /[çğıöşüÇĞİÖŞÜ]/.test(t) || /\b(ve|bir|ile|için|üzerine|açısından|dergisi|üniversitesi|araştırma(ları)?|toplum\w*|kadın)\b/i.test(t);
 }
 
+// ---- Karışık künye ----
+
+const isJournalArticle = (rec) => /^(journal-article|article)$/.test(rec?.type || '') && !!rec?.venue;
+
+/** Makalenin dergi bilgisini "Poetics 12(4-5), 311-356" biçiminde yazar. */
+function journalLine(rec) {
+  const vol = rec.volume ? ` ${rec.volume}${rec.issue ? `(${rec.issue})` : ''}` : '';
+  return `${rec.venue}${vol}${rec.pages ? `, ${rec.pages}` : ''} (${rec.year || 'yıl yok'})`;
+}
+
+/** Makalenin sonradan basıldığı derleme kitabı arar (aynı yazar, aynı ana başlık). */
+async function findCollection(ref) {
+  const main = cleanTitle(ref.title).split(/,\s*(?:or|ya da|veya)\b|\s+or\s*:|:/i)[0].trim();
+  if (main.length < 6) return null;
+  const q = { ...ref, title: main, type: 'book', raw: `${ref.authors.join(', ')} ${main}` };
+  const recs = [];
+  for (const search of [openLibrarySearch, googleBooksSearch]) {
+    const r = await search(q);
+    if (r.records) recs.push(...r.records);
+  }
+  const pub = fold(publisherOf(ref.raw));
+  const good = recs.filter((r) => titleSim(main, r.title.split(':')[0]) >= 0.85 && (authorOverlap(ref.authors, r.authors) ?? 0) > 0);
+  if (!good.length) return null;
+  // Künyedeki yayınevini taşıyan kayıt öne alınır, sonra en eski baskı
+  const hasPub = (r) => pub && (r.publishers || [r.venue]).some((p) => fold(p).includes(pub) || pub.includes(fold(p)));
+  good.sort((a, b) => (hasPub(b) ? 1 : 0) - (hasPub(a) ? 1 : 0) || (a.year || 9999) - (b.year || 9999));
+  return good[0];
+}
+
 // Yazarlar hiç uyuşmuyorsa yalnız başlık benzerliği yetmez ("Türk Modernleşmesi" gibi kısa başlıklar
 // başka yazarların kitaplarıyla karışabilir). Başlık ve yıl tam tutuyorsa yanlış yazar uyarısı için eşleşme kabul edilir.
 const MATCH_OK = (c) =>
@@ -417,7 +454,33 @@ export async function checkReference(ref) {
   if (out.match && !out.issues.some((i) => i.code === 'doi-other')) {
     const c = out.cmp;
     const bookish = ['book', 'chapter'].includes(ref.type) || /book|monograph/i.test(out.match.type || '');
-    if (c.yearDiff !== null && c.yearDiff >= 2 && bookish) {
+    const pub = publisherOf(ref.raw);
+    const venueInRef = out.match.venue && fold(ref.raw).includes(fold(out.match.venue));
+    let reprint = false;
+    if (isJournalArticle(out.match) && ref.type === 'chapter' && !venueInRef) {
+      // Derleme kitaptaki bölüm daha önce dergide çıkmış bir makalenin yeniden basımı olabilir
+      reprint = true;
+      add('info', 'reprint', `Bu metin ilk olarak ${journalLine(out.match)} makale olarak yayımlanmış. Künyedeki kitap bir yeniden basım olabilir, yıl farkı bundan kaynaklanır.`);
+    } else if (isJournalArticle(out.match) && ref.type === 'book' && pub && !venueInRef) {
+      const coll = await findCollection(ref);
+      const art = `${out.match.authors.slice(0, 3).join(', ')} (${out.match.year || 'yıl yok'}). ${out.match.title}. ${journalLine(out.match).replace(/ \(\d{4}\)$/, '')}${out.match.doi ? `. https://doi.org/${out.match.doi}` : ''}`;
+      let text = `Künye karışık olabilir. Bu başlık ${out.match.venue} dergisinde çıkmış bir makaleye ait, künyede ise yayınevi olarak ${pub} verilmiş. Makale kaydı: ${art}.`;
+      if (coll) {
+        const pubs = (coll.publishers?.length ? coll.publishers.slice(0, 3) : [coll.venue]).filter(Boolean).join(', ');
+        text += ` Makaleyi içeren derleme kitap: "${coll.title}" (${pubs}${coll.year ? `, ${coll.year}` : ''}, ${coll.source} kaydı).`;
+        if (ref.year && coll.year && ref.year !== coll.year && ref.year === out.match.year) {
+          text += ` Künyedeki ${ref.year} yılı makalenin yılı, kitap ${coll.year} yılında çıkmış.`;
+        }
+        if (coll.url) out.extraLinks = [{ label: `Derleme kitap (${coll.source})`, url: coll.url }];
+      } else {
+        text += ' Makaleyi içeren bir derleme kitap kayıtlarda bulunamadı.';
+      }
+      add('moderate', 'mixed', `${text} Makaleye ya da derleme kitaba göre künyeyi düzeltin.`);
+      reprint = true;
+    }
+    if (reprint) {
+      // Yıl karşılaştırması yukarıdaki notta ele alındı
+    } else if (c.yearDiff !== null && c.yearDiff >= 2 && bookish) {
       add('minor', 'year-edition', `Kayıttaki yıl ${out.match.year}, kaynakta ${ref.year}. Kitabın başka bir baskısı ya da çevirisi kullanılmış olabilir.`);
     } else if (c.yearDiff !== null && c.yearDiff >= 2) {
       add('moderate', 'year', `Yıl uyuşmuyor: kaynakta ${ref.year}, kayıtta ${out.match.year}.`);
@@ -473,32 +536,54 @@ export async function checkReference(ref) {
 async function searchAll(ref, out) {
   let top = null;
   const bookish = ['book', 'chapter'].includes(ref.type);
-  const consider = (res, name, cmpRef = ref) => {
+  const bestOf = (res, name, cmpRef = ref) => {
     if (res.error) {
       out.errors.push(`${name}: ${res.error}`);
-      return;
+      return null;
     }
-    const b = best(cmpRef, res.records);
-    if (b && (!top || b.cmp.score > top.cmp.score)) top = b;
+    return best(cmpRef, res.records);
   };
-  const books = async () => {
-    // Kitap bölümünde kitabın kendisi aranır ve kitap adıyla karşılaştırılır
+  const consider = (res, name, cmpRef) => {
+    const b = bestOf(res, name, cmpRef);
+    if (b && (!top || b.cmp.score > top.cmp.score)) top = b;
+    return b;
+  };
+  // Kitap bölümünde kitabın kendisi aranır ve kitap adıyla karşılaştırılır
+  const bookSearch = async () => {
     const { chapter } = bookQuery(ref);
     const cmpRef = chapter ? { ...ref, title: chapterBookTitle(ref), authors: [] } : ref;
-    consider(await googleBooksSearch(ref), 'Google Books', cmpRef);
-    if (top && MATCH_OK(top.cmp)) return true;
-    consider(await openLibrarySearch(ref), 'Open Library', cmpRef);
-    return top && MATCH_OK(top.cmp);
+    let bk = bestOf(await googleBooksSearch(ref), 'Google Books', cmpRef);
+    if (!bk || !MATCH_OK(bk.cmp)) {
+      const ol = bestOf(await openLibrarySearch(ref), 'Open Library', cmpRef);
+      if (ol && (!bk || ol.cmp.score > bk.cmp.score)) bk = ol;
+    }
+    return bk;
   };
+  // Kitap künyesinde kitap kaydı dergi makalesinden az uyuyorsa makale seçilir (karışık künye denetimi için)
+  const preferBook = (bk) => bk && MATCH_OK(bk.cmp) && (!top || !MATCH_OK(top.cmp) || !isJournalArticle(top.rec) || bk.cmp.titleSim >= top.cmp.titleSim - 0.02);
+
   consider(await crossrefSearch(ref), 'Crossref');
+  if (bookish) {
+    const bk = await bookSearch();
+    if (preferBook(bk) && (bk.cmp.titleSim >= 0.98 || (top && isJournalArticle(top.rec)))) return bk;
+    if (top && MATCH_OK(top.cmp) && top.cmp.titleSim >= 0.9 && !preferBook(bk)) return top;
+    consider(await openAlexSearch(ref), 'OpenAlex');
+    if (preferBook(bk)) return bk;
+    if (top && MATCH_OK(top.cmp)) return top;
+    consider(await s2Match(ref), 'Semantic Scholar');
+    if (bk && (!top || bk.cmp.score > top.cmp.score)) top = bk;
+    return top;
+  }
   if (top && MATCH_OK(top.cmp) && top.cmp.titleSim >= 0.9) return top;
-  if (bookish && (await books())) return top;
   consider(await openAlexSearch(ref), 'OpenAlex');
   if (top && MATCH_OK(top.cmp)) return top;
   consider(await s2Match(ref), 'Semantic Scholar');
   if (top && MATCH_OK(top.cmp)) return top;
   // Türü yanlış tahmin edilmiş kitaplar için son bir deneme
-  if (!bookish && ref.type !== 'web') await books();
+  if (ref.type !== 'web') {
+    const bk = await bookSearch();
+    if (bk && (!top || bk.cmp.score > top.cmp.score)) top = bk;
+  }
   return top;
 }
 

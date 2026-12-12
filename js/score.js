@@ -7,7 +7,7 @@ export const WEIGHTS = { serious: 1, moderate: 0.45, minor: 0.1, info: 0 };
 
 // Yalnız bilgi veren notlar puanı düşürmez: kitabın başka baskısı, bir yıllık çevrim içi ve basılı farkı,
 // veri tabanlarında eksik olabilecek Türkçe yayınlar, kitaplar, tezler ve web kaynakları.
-export const NEUTRAL = new Set(['year-edition', 'year1', 'book', 'notfound-tr', 'thesis', 'web', 'chapter-book', 'doi-suggest']);
+export const NEUTRAL = new Set(['year-edition', 'year1', 'book', 'notfound-tr', 'thesis', 'web', 'chapter-book', 'doi-suggest', 'reprint']);
 
 /** Kaynak sonuçları ve isteğe bağlı ek bulgulardan puan hesaplar. */
 export function scoreArticle(results, extraFindings = []) {

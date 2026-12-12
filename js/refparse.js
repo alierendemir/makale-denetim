@@ -274,6 +274,18 @@ const CITY_PUB = /\b(İstanbul|Istanbul|Ankara|İzmir|Izmir|Bursa|Konya|Eskişeh
 const PUBLISHERS = 'Metis|İletişim|Iletisim|Remzi|Bağlam|Ayrıntı|İmge|Dost|Nobel|Pegem|Seçkin|Siyasal|Phoenix|Doğu Batı|Yapı Kredi|YKY|Türkiye İş Bankası|İş Bankası|Can|Everest|Alfa|Say|Kabalcı|Anı|Vadi|Ötüken|Timaş|Küre|Dergâh|Dergah|Beta|Literatür|Paradigma|Kırmızı Kedi|Sel|Hece|Ketebe|Belge|Versus|Ütopya|Notos|Orient|Ensar|İnsan|Kapı|Hil|Yordam|Nirengi|Liberte|Doruk|Palme|Akçağ|Lotus|Harmoni|Detay|Ekin|Umuttepe|Atıf|Pinhan|Tekin|Gündoğan|Cem|Kalkedon|Sentez|İthaki|Agora|Otonom|Sümer|Kitap|Pinhan|Türk Tarih Kurumu|TTK|Türk Dil Kurumu|TDK|Diyanet|TDV|İSAM|Routledge|Sage|SAGE|Polity|Verso|Blackwell|Wiley|Wiley-Blackwell|Penguin|Vintage|Basic Books|Free Press|Macmillan|Palgrave|Palgrave Macmillan|Springer|Bloomsbury|Edward Elgar|Allen & Unwin|Doubleday|Harper|HarperCollins|Anchor|Pluto|Zed|I\\. ?B\\. Tauris|Norton|Beacon|Guilford|Brill|Hurst|Penguin Books|Fontana|Basil Blackwell|Allyn & Bacon|Pearson|McGraw-Hill|Prentice Hall|Simon & Schuster|Random House|Knopf|Picador|Granta|Continuum|Ashgate|Rowman & Littlefield|Lexington|Transaction';
 const PUB_END = new RegExp(`(?:^|[:.,]\\s*)(?:${PUBLISHERS}|[\\p{Lu}][\\p{L}.&\\- ]{0,40}(?:University Press|Üniversitesi Yayınları|Press))(?:\\s+(?:Yayın\\p{L}*|Kitabevi|Yayınevi|Press|Books|Publishing|Publications|Publishers|Basımevi|Matbaası))?\\s*(?:,\\s*(?:1[5-9]|20)\\d\\d[a-z]?)?\\.?\\s*$`, 'u');
 
+/** Künyede bir yayınevi adı varsa onu döndürür ("Columbia University Press", "İstanbul: İletişim" gibi). */
+export function publisherOf(raw) {
+  const noUrl = String(raw || '').replace(/https?:\/\/\S+|doi:\s*\S+/gi, '').trim();
+  const city = noUrl.match(new RegExp(CITY_PUB.source.replace('\\s*:\\s*[\\p{Lu}]', '\\s*:\\s*([\\p{Lu}][^,.;]{1,60})'), 'u'));
+  if (city) return city[2].trim();
+  const m = noUrl.match(PUB_END);
+  if (!m) return '';
+  const pub = m[0].replace(/^[:.,\s]+/, '').replace(/,\s*(?:1[5-9]|20)\d\d[a-z]?\.?\s*$/, '').replace(/\.\s*$/, '').trim();
+  // Başlığın sonu yayınevine karışmışsa yalnız son cümleyi al
+  return pub.split(/\.\s+/).pop().trim();
+}
+
 /** Künyenin türünü tahmin eder: makale, kitap, kitap bölümü, tez, web ya da rapor. */
 export function detectType(raw, ref = null) {
   const r = raw.toLowerCase();

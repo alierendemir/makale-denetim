@@ -12,7 +12,7 @@ import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -328,7 +328,7 @@ function renderRef(r) {
         ${r.errors?.length ? `<dt>Hatalar</dt><dd>${h(r.errors.join(' · '))}</dd>` : ''}
       </dl>
       <div class="links">
-        ${[...mLinks, ...links].map((l) => `<a href="${h(l.url)}" target="_blank" rel="noopener"${l.copy ? ` data-copy="${h(l.copy)}"` : ''}>${h(l.label)}</a>`).join('')}
+        ${[...mLinks, ...(r.extraLinks || []), ...links].map((l) => `<a href="${h(l.url)}" target="_blank" rel="noopener"${l.copy ? ` data-copy="${h(l.copy)}"` : ''}>${h(l.label)}</a>`).join('')}
       </div>
     </details>
   </li>`;
