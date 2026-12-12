@@ -9,6 +9,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 ### 1. aşama: Kaynakça taraması
 
 - DergiPark makale bağlantısı, makalenin DOI'si ya da yapıştırılan kaynakça ile çalışır. DergiPark sayfasının tamamı kopyalanıp yapıştırılırsa Kaynakça bölümünü kendisi bulur.
+- APA, ISNAD ve Chicago biçimlerini tanır. Satır sonunda bölünmüş ya da boşluklu yazılmış DOI'leri birleştirir. Crossref ve OpenAlex'te bulunamayan DOI'ler DataCite'ta da aranır.
 - Her kaynağı **OpenAlex**, **Crossref** ve **Semantic Scholar**'da arar. DOI varsa DOI'yi çözer, yoksa künyeyle arar.
 - Başlığı, yazarları ve yılı bulunan kayıtla karşılaştırır. Şunları işaretler:
   - hiçbir veri tabanında bulunamayan kaynaklar (künye hatası ya da uydurma kaynak olasılığı),
@@ -34,23 +35,13 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 
 "Bu yazar bundan bahsetmiyor", "öz ile özet farklı anlam taşıyor" ya da "metin kadını suçlu gösteriyor" gibi tespitler metni anlamayı gerektirir. Uygulama bu iş için makale metnini, özetleri ve kaynakça bulgularını içeren hazır bir istem hazırlar. Kopyala düğmesiyle alıp Claude'a yapıştırırsınız. Uygulama ek ücret ya da anahtar istemez.
 
-### Editöre mektup
-
-- COPE ölçütlerine dayanan düzeltme (erratum/corrigendum), endişe bildirimi (expression of concern) ve geri çekme (retraction) koşullarını gösterir.
-- Seçilen bulgularla Türkçe ya da İngilizce mektup taslağı hazırlar. Kimlik belirtmeden yazma seçeneği vardır.
-- **Uygulama mektup göndermez.** Taslağı kopyalarsınız, kontrol eder ve göndermeye kendiniz karar verirsiniz. Otomatik bulgular yanılabileceği ve haksız bir suçlama bir meslektaşa ciddi zarar verebileceği için gönderim bilinçli olarak kullanıcıya bırakılmıştır.
-
-Kaynaklar:
-- COPE Council (2019). COPE Retraction guidelines, Version 2. https://doi.org/10.24318/cope.2019.1.4
-- Wager, E., Barbour, V., Yentis, S. ve Kleinert, S. (2009). Retractions: Guidance from the Committee on Publication Ethics (COPE). *Croatian Medical Journal*, 50(6), 532-535. https://doi.org/10.3325/cmj.2009.50.532
-- COPE (2015). How to respond to whistle blowers when concerns are raised directly. https://doi.org/10.24318/cope.2019.2.25
-
 ## Sınırlar
 
 - **Consensus, Elicit ve scite** ücretli API anahtarı istediği için uygulamaya bağlanmamıştır.
 - **YÖK Tez**'in açık bir sorgu arayüzü yoktur. Uygulama tez başlığını kopyalar ve arama sayfasını açar.
 - **Kitaplar** veri tabanlarında sıkça eksiktir ve içerikleri çoğunlukla açık değildir. Bu yüzden bulunamayan kitaplar ağır sorun sayılmaz, "kitapta bu yok" gibi bir sonuç kesin hüküm olarak verilmez.
-- **Türkçe dergiler** uluslararası veri tabanlarında eksik olabilir. "Bulunamadı" sonucu uydurma kaynak kanıtı değildir.
+- **Türkçe dergiler** uluslararası veri tabanlarında eksik olabilir. Bu yüzden bulunamayan Türkçe kaynaklar "doğrulanamadı" olarak gösterilir ve puanı düşürmez. Bu kaynakları DergiPark ve Google Akademik bağlantılarından kontrol edin.
+- **Kitapların** başka baskısı ya da çevirisi kullanıldığında yıl farkı yalnızca not olarak gösterilir.
 - **OpenAlex** anahtarsız kullanımda günde yaklaşık yüz başlık aramasına izin verir (DOI sorguları bu sınıra girmez). Ayarlar'a ücretsiz bir anahtar eklenebilir. Crossref ve Semantic Scholar anahtarsız çalışır, Semantic Scholar yoğun saatlerde yavaş yanıt verebilir.
 - **Taranmış (görüntü) PDF'lerde** seçilebilir metin olmadığı için çözümleme yapılamaz.
 
@@ -113,7 +104,6 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `js/intext.js` | Metin içi atıf eşleştirmesi |
 | `js/abstracts.js` | Öz ve özet karşılaştırması |
 | `js/prompt.js` | Yapay zekâ istemi |
-| `js/letter.js` | Editöre mektup ve COPE ölçütleri |
 | `proxy/worker.js` | İsteğe bağlı DergiPark aracısı |
 | `vendor/pdfjs/` | Mozilla pdf.js 4.10.38 (Apache 2.0 lisansı) |
 

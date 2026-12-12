@@ -1,6 +1,6 @@
 // Uygulama dosyalarını önbelleğe alır, böylece uygulama bağlantı zayıfken de açılır.
 // Veri tabanı sorguları önbelleğe alınmaz, her zaman güncel sonuç istenir.
-const CACHE = 'makale-denetim-v1.0.0';
+const CACHE = 'makale-denetim-v1.1.0';
 const ASSETS = [
   './',
   'index.html',
@@ -15,7 +15,6 @@ const ASSETS = [
   'js/intext.js',
   'js/abstracts.js',
   'js/prompt.js',
-  'js/letter.js',
   'js/viewer.js',
   'vendor/pdfjs/pdf.min.mjs',
   'vendor/pdfjs/pdf.worker.min.mjs',

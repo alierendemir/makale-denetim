@@ -58,6 +58,7 @@ export function fromCrossref(it) {
     source: 'Crossref',
     id: it.DOI,
     title: [...(it.title || []), ...(it.subtitle || [])].join(': '),
+    altTitles: [...(it['original-title'] || []), ...(it['short-title'] || []), ...(it.title || []).slice(1)],
     year,
     authors: (it.author || it.editor || []).map((a) => [a.given, a.family].filter(Boolean).join(' ') || a.name).filter(Boolean),
     orcids: (it.author || [])
@@ -106,6 +107,48 @@ export async function crossrefByDoi(doi) {
   return { record: fromCrossref(r.data?.message), raw: r.data?.message };
 }
 
+export async function dataciteByDoi(doi) {
+  const r = await getJson(`https://api.datacite.org/dois/${encodeURIComponent(doi)}`, { retries: 1 });
+  if (r.notFound) return { notFound: true };
+  if (r.error) return { error: r.error };
+  const a = r.data?.data?.attributes;
+  if (!a) return { notFound: true };
+  return {
+    record: {
+      source: 'DataCite',
+      id: a.doi,
+      title: (a.titles || [])[0]?.title || '',
+      altTitles: (a.titles || []).slice(1).map((t) => t.title),
+      year: a.publicationYear ? Number(a.publicationYear) : null,
+      authors: (a.creators || []).map((c) => c.name || [c.givenName, c.familyName].filter(Boolean).join(' ')).filter(Boolean),
+      orcids: [],
+      doi: a.doi,
+      venue: a.publisher?.name || a.publisher || '',
+      type: a.types?.resourceTypeGeneral || '',
+      retracted: false,
+      url: `https://doi.org/${a.doi}`,
+    },
+  };
+}
+
+/** Önce Crossref ve OpenAlex, bulunamazsa DataCite. Satır sonunda kalmış tireli biçimi de dener. */
+async function resolveDoi(doi) {
+  const tryOne = async (d) => {
+    const [oa, cr] = await Promise.all([openAlexByDoi(d), crossrefByDoi(d)]);
+    return { oa, cr, doi: d };
+  };
+  let res = await tryOne(doi);
+  if (!res.oa.record && !res.cr.record && res.oa.notFound && res.cr.notFound && /-/.test(doi)) {
+    const alt = await tryOne(doi.replace(/-/g, ''));
+    if (alt.oa.record || alt.cr.record) res = alt;
+  }
+  if (!res.oa.record && !res.cr.record) {
+    const dc = await dataciteByDoi(res.doi);
+    res.dc = dc;
+  }
+  return res;
+}
+
 export async function crossrefSearch(ref) {
   const q = ref.raw.replace(/https?:\/\/\S+/g, '').slice(0, 400);
   const u = new URL(`${CR}/works`);
@@ -148,7 +191,8 @@ export async function s2Match(ref) {
 export function compare(ref, rec) {
   const t = cleanTitle(ref.title);
   // Başlık ayrıştırılamadıysa kayıt başlığının kelimelerini ham künyede ara
-  const tSim = t.length >= 8 ? titleSim(t, rec.title) : titleSim(rec.title, ref.raw);
+  const titles = [rec.title, ...(rec.altTitles || [])].filter(Boolean);
+  const tSim = Math.max(0, ...titles.map((x) => (t.length >= 8 ? titleSim(t, x) : titleSim(x, ref.raw))));
   const au = authorOverlap(ref.authors, rec.authors);
   const yd = ref.year && rec.year ? Math.abs(ref.year - rec.year) : null;
   let score = tSim;
@@ -165,6 +209,12 @@ function best(ref, records) {
     if (!top || c.score > top.cmp.score) top = { rec, cmp: c };
   }
   return top;
+}
+
+/** Kaynağın Türkçe olup olmadığını kabaca tahmin eder. */
+export function isTurkish(ref) {
+  const t = `${ref.title || ''} ${ref.container || ''}`;
+  return /[çğıöşüÇĞİÖŞÜ]/.test(t) || /\b(ve|bir|ile|için|üzerine|açısından|dergisi|üniversitesi|araştırma(ları)?|toplum\w*|kadın)\b/i.test(t);
 }
 
 const MATCH_OK = (c) => c.titleSim >= 0.8 || (c.titleSim >= 0.62 && (c.authorMatch ?? 0) >= 0.5 && (c.yearDiff ?? 0) <= 1);
@@ -184,20 +234,26 @@ export async function checkReference(ref) {
 
   // 1) DOI varsa doğrudan çöz
   if (ref.doi) {
-    const [oa, cr] = await Promise.all([openAlexByDoi(ref.doi), crossrefByDoi(ref.doi)]);
+    const { oa, cr, dc, doi } = await resolveDoi(ref.doi);
     if (oa.error) out.errors.push(`OpenAlex: ${oa.error}`);
     if (cr.error) out.errors.push(`Crossref: ${cr.error}`);
-    const recs = [cr.record, oa.record].filter(Boolean);
+    const recs = [cr.record, oa.record, dc?.record].filter(Boolean);
+    if (doi !== ref.doi) add('minor', 'doi-typo', `DOI satır sonunda bölünmüş ya da tireyle yazılmış. Doğru yazımı: ${doi}.`);
     if (recs.length) {
       out.sources = recs.map((r) => r.source);
       const b = best(ref, recs);
       out.match = mergeRecords(b.rec, recs);
       out.cmp = b.cmp;
       if (b.cmp.titleSim < 0.45) {
-        add('serious', 'doi-other', `Kaynaktaki DOI başka bir yayına ait görünüyor: "${b.rec.title}" (${b.rec.year || 'yıl yok'}).`);
+        const sameWork = (b.cmp.authorMatch ?? 0) >= 0.5 && (b.cmp.yearDiff ?? 9) <= 1;
+        if (sameWork) {
+          add('moderate', 'doi-title', `DOI yazara ve yıla uyuyor ama başlık kayıttakinden çok farklı. Kayıttaki başlık: "${b.rec.title}". Makalenin öteki dildeki başlığı kullanılmış olabilir.`);
+        } else {
+          add('serious', 'doi-other', `Kaynaktaki DOI başka bir yayına ait görünüyor: "${b.rec.title}" (${b.rec.year || 'yıl yok'}${b.rec.authors?.length ? `, ${b.rec.authors.slice(0, 3).join(', ')}` : ''}).`);
+        }
       }
-    } else if (oa.notFound && cr.notFound) {
-      add('serious', 'doi-missing', `DOI (${ref.doi}) Crossref ve OpenAlex'te bulunamadı. DOI yanlış yazılmış ya da kaynak uydurma olabilir.`);
+    } else if (oa.notFound && cr.notFound && (!dc || dc.notFound)) {
+      add('serious', 'doi-missing', `DOI (${ref.doi}) Crossref, OpenAlex ve DataCite'ta bulunamadı. DOI yanlış yazılmış olabilir. Bağlantıyı açarak kontrol edin.`);
     }
   }
 
@@ -220,7 +276,10 @@ export async function checkReference(ref) {
   // 3) Bulunan kaydı ayrıntılı karşılaştır
   if (out.match && !out.issues.some((i) => i.code === 'doi-other')) {
     const c = out.cmp;
-    if (c.yearDiff !== null && c.yearDiff >= 2) {
+    const bookish = ['book', 'chapter'].includes(ref.type) || /book|monograph/i.test(out.match.type || '');
+    if (c.yearDiff !== null && c.yearDiff >= 2 && bookish) {
+      add('minor', 'year-edition', `Kayıttaki yıl ${out.match.year}, kaynakta ${ref.year}. Kitabın başka bir baskısı ya da çevirisi kullanılmış olabilir.`);
+    } else if (c.yearDiff !== null && c.yearDiff >= 2) {
       add('moderate', 'year', `Yıl uyuşmuyor: kaynakta ${ref.year}, kayıtta ${out.match.year}.`);
     } else if (c.yearDiff === 1) {
       add('minor', 'year1', `Yıl bir yıl farklı (kaynakta ${ref.year}, kayıtta ${out.match.year}). Çevrim içi ve basılı yıl farkı olabilir.`);
@@ -248,9 +307,15 @@ export async function checkReference(ref) {
     else if (ref.type === 'book' || ref.type === 'chapter') add('minor', 'book', 'Kitap ya da kitap bölümü veri tabanlarında bulunamadı. Kitaplar bu kaynaklarda sıkça eksiktir, kütüphane kataloğundan kontrol edin.');
     else if (ref.type === 'web' || ref.type === 'report') add('minor', 'web', 'Web kaynağı ya da rapor veri tabanlarında aranmaz. Bağlantıyı elle kontrol edin.');
     else if (!out.issues.some((i) => i.code === 'doi-missing')) {
-      add(out.candidate ? 'moderate' : 'serious', 'notfound', out.candidate
-        ? `Tam uyan kayıt bulunamadı. En yakın kayıt: "${out.candidate.title}" (${out.candidate.year || 'yıl yok'}). Künye hatalı olabilir.`
-        : 'Bu kaynak OpenAlex, Crossref ve Semantic Scholar\'da bulunamadı. Künye hatalı ya da kaynak uydurma olabilir. Türkçe dergiler bu veri tabanlarında eksik olabileceğinden DergiPark\'ta da arayın.');
+      if (isTurkish(ref)) {
+        add('minor', 'notfound-tr', out.candidate
+          ? `Tam uyan kayıt bulunamadı. En yakın kayıt: "${out.candidate.title}" (${out.candidate.year || 'yıl yok'}). Türkçe yayınlar bu veri tabanlarında eksik olabilir, DergiPark ve Google Akademik bağlantılarından kontrol edin.`
+          : 'Veri tabanlarında bulunamadı. Türkçe dergi makaleleri OpenAlex, Crossref ve Semantic Scholar\'da sıkça eksiktir. DergiPark ve Google Akademik bağlantılarından kontrol edin.');
+      } else {
+        add(out.candidate ? 'moderate' : 'serious', 'notfound', out.candidate
+          ? `Tam uyan kayıt bulunamadı. En yakın kayıt: "${out.candidate.title}" (${out.candidate.year || 'yıl yok'}). Künye hatalı olabilir.`
+          : 'Bu kaynak OpenAlex, Crossref ve Semantic Scholar\'da bulunamadı. Künye hatalı ya da kaynak uydurma olabilir.');
+      }
     }
   }
   const sev = out.issues.map((i) => i.severity);

@@ -5,19 +5,41 @@
 const UP = 'A-ZÇĞİÖŞÜÂÎÛ';
 const LOW = 'a-zçğıöşüâîû';
 const YEAR_RE = /\b(1[5-9]\d\d|20\d\d)([a-z])?\b/;
+const HEADING_START = /^\s*(KAYNAKÇA|Kaynakça|KAYNAKLAR|Kaynaklar|REFERENCES|References|BIBLIOGRAPHY|Bibliography|Yararlanılan Kaynaklar|YARARLANILAN KAYNAKLAR)\s*:?\s*\n/;
 const NUM_START = /^\s*(\[\d{1,3}\]|\d{1,3}[.)]\s|\(\d{1,3}\)\s|[•\-–]\s)/;
 
-/** DOI'yi metinden çıkarır. */
+/** DOI'yi metinden çıkarır. Satır sonunda bölünmüş ya da boşluklu yazılmış DOI'leri birleştirir. */
 export function extractDoi(s) {
-  const m = String(s).match(/\b(10\.\d{4,9}\/[^\s"<>]+)/i);
+  const t = String(s)
+    .replace(/doi\.org\/\s+/gi, 'doi.org/')
+    .replace(/\b10\.\s+(\d{4,9})/g, '10.$1')
+    .replace(/\b(10\.\d{4,9})\s*\/\s*/g, '$1/');
+  const m = t.match(/\b(10\.\d{4,9}\/[^\s"<>]*)/i);
   if (!m) return null;
-  return m[1].replace(/[.,;:)\]]+$/, '').replace(/\)$/, '');
+  let doi = m[1];
+  // "https://doi.org/10.32449/" + alt satırda "egetdid.1345814" gibi bölünmeler
+  const cont = t.slice(m.index + m[0].length).match(/^\s+([^\s"<>]+)\s*$/);
+  if (cont && /^[\w.\-()/;:]+$/.test(cont[1])) {
+    const piece = cont[1];
+    const split = /[./\-_:]$/.test(doi) || doi.endsWith('/');
+    const looksDoiPart = /^[a-z0-9]/.test(piece) && /[\d.]/.test(piece) && !/^\d{4}\.?$/.test(piece);
+    if (split || looksDoiPart) doi += piece;
+  }
+  doi = doi.replace(/[.,;:\]]+$/, '');
+  // Kapanmamış sondaki parantezi at
+  if (doi.endsWith(')') && (doi.match(/\(/g) || []).length < (doi.match(/\)/g) || []).length) doi = doi.slice(0, -1);
+  if (!/^10\.\d{4,9}\/\S+/.test(doi)) return null;
+  return doi;
 }
 
 /** Kaynakça bölümündeki satırları kaynaklara böler. */
 export function splitReferences(text) {
   if (!text) return [];
   let t = String(text).replace(/\r/g, '').replace(/­/g, '');
+  // Baştaki "Kaynakça" başlığını at
+  t = t.replace(HEADING_START, '');
+  // DOI içinde satır sonuna düşen tireyi koru: "j.soc-\nsci" -> "j.soc-sci"
+  t = t.replace(/(10\.\d{4,9}\/\S*-)\n\s*(\S)/g, '$1$2');
   // Satır sonu tirelemesini birleştir: "sosyo-\nloji" -> "sosyoloji"
   t = t.replace(/([a-zçğıöşü])-\n([a-zçğıöşü])/g, '$1$2');
   const rawLines = t.split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
@@ -102,6 +124,29 @@ export function parseReference(raw) {
     }
   }
 
+  // Yıl künyenin sonlarındaysa ISNAD, Chicago ya da MLA biçimidir:
+  // "Kongar, Emre. Toplumsal Değişme Kuramları. İstanbul: Remzi Kitabevi, 2010."
+  const noUrl = raw.replace(/https?:\/\/\S+/g, '').trim();
+  const lead = leadingAuthorEnd(raw);
+  const yearLate = yearIdx < 0 || yearIdx > noUrl.length * 0.55 || yearIdx > 120;
+  if (lead > 0 && yearLate && !/^\s*\(/.test(raw.slice(lead + 1).trim())) {
+    ref.style = 'isnad';
+    ref.authors = parseAuthors(raw.slice(0, lead));
+    let rest = raw.slice(lead + 1).trim();
+    const q = rest.match(/^["“”«‘'](.+?)["“”»’']\s*[.,]?/);
+    if (q) {
+      ref.title = q[1].trim().replace(/[.,]$/, '');
+      rest = rest.slice(q[0].length).trim();
+    } else {
+      const end = findSentenceEnd(rest);
+      ref.title = rest.slice(0, end).trim().replace(/[.,]$/, '');
+      rest = rest.slice(end + 1).trim();
+    }
+    ref.container = rest.split(/\s\d|[,.(](?:\s|$)/)[0].replace(/^(In|İçinde|içinde)\s*:?\s*/i, '').trim();
+    ref.type = detectType(raw, ref);
+    return ref;
+  }
+
   // Yazarlar yıldan önceki kısımdadır (APA). Yıl çok geride ise ilk cümleyi al.
   const authorPart = yearIdx > 0 && yearIdx < 400 ? raw.slice(0, yearIdx) : raw.split(/\.\s/)[0];
   ref.authors = parseAuthors(authorPart);
@@ -124,8 +169,38 @@ export function parseReference(raw) {
     if (parts.length >= 3) ref.title = parts.slice(2).join(', ').replace(/[.,(\s]+$/, '');
   }
   ref.container = rest.split(/[,.](?:\s|$)/)[0].replace(/^(In|İçinde|içinde)\s*:?\s*/i, '').trim();
-  ref.type = detectType(raw);
+  ref.type = detectType(raw, ref);
   return ref;
+}
+
+/**
+ * Künyenin başındaki yazar bölümünün bittiği noktayı (nokta) döndürür, bulamazsa -1.
+ * "Kongar, Emre." | "Seçkin Halaç, Duygu - Meşe, Gülgün." | "Smith, J. A. ve Jones, K."
+ */
+export function leadingAuthorEnd(raw) {
+  const s = String(raw);
+  if (!new RegExp(`^(?:(?:van|von|de|der|da|di|du|le|la|el|al)\\s+)?[${UP}][${LOW}${UP}'’\\-]+(?:\\s[${UP}][${LOW}${UP}'’\\-]+)?\\s*,\\s*[${UP}]`).test(s)) return -1;
+  const re = /\.(?=\s+|$)/g;
+  let m;
+  while ((m = re.exec(s))) {
+    if (m.index > 200) return -1;
+    const word = (s.slice(0, m.index).match(/[\p{L}]+$/u) || [''])[0];
+    const after = s.slice(m.index + 1).trim();
+    if (word.length <= 1) {
+      // Baş harf: ardından başka baş harf, bağlaç ya da yeni yazar geliyorsa yazarlar sürüyor
+      if (/^([\p{Lu}]\.|ve\b|and\b|&|-\s|–\s|,)/u.test(after)) continue;
+      if (/^[\p{Lu}][\p{L}'’\-]+\s*,\s*[\p{Lu}]/u.test(after)) continue;
+      return m.index;
+    }
+    if (/^(vd|ark|al)$/i.test(word)) return m.index;
+    // "Ed." "Haz." gibi ekler yazar bölümünün parçasıdır
+    if (/^(ed|eds|haz|der|çev)$/i.test(word)) continue;
+    // Yazar bölümünde yalnızca ad, virgül, tire ve bağlaçlar bulunur
+    const part = s.slice(0, m.index);
+    if (/\d|[:;"“”(]/.test(part)) return -1;
+    return m.index;
+  }
+  return -1;
 }
 
 function findSentenceEnd(s) {
@@ -159,7 +234,7 @@ export function parseAuthors(part) {
 
   const out = [];
   // "Soyad, A. B., Soyad2, C. & Soyad3, D." ya da "Soyad, Ad ve Soyad2, Ad2"
-  const chunks = p.split(/\s*(?:&|\bve\b|\band\b|;)\s*/).flatMap((c) => splitCommaAuthors(c));
+  const chunks = p.split(/\s*(?:&|\bve\b|\band\b|;|\s[-–]\s)\s*/).flatMap((c) => splitCommaAuthors(c));
   for (const c of chunks) {
     const name = c.trim();
     if (!name) continue;
@@ -179,6 +254,8 @@ export function parseAuthors(part) {
 function splitCommaAuthors(chunk) {
   // "Soyad, A., Soyad2, B." -> ["Soyad, A.", "Soyad2, B."]
   const parts = chunk.split(/,\s*/);
+  // "Seçkin Halaç, Duygu" gibi tek "Soyad, Ad" parçası (ISNAD'da yazarlar " - " ile ayrılır)
+  if (parts.length === 2 && /^[\p{Lu}][\p{Ll}'’\-]+(\s[\p{Lu}][\p{Ll}'’\-]+)?(\s[\p{Lu}]\.)?$|^([\p{Lu}]\.\s?-?)+$/u.test(parts[1].trim())) return [chunk];
   const res = [];
   for (let i = 0; i < parts.length; i++) {
     const a = parts[i];
@@ -193,14 +270,29 @@ function splitCommaAuthors(chunk) {
   return res;
 }
 
-export function detectType(raw) {
+const CITY_PUB = /\b(İstanbul|Istanbul|Ankara|İzmir|Izmir|Bursa|Konya|Eskişehir|Erzurum|Kayseri|Trabzon|Samsun|Adana|Antalya|Diyarbakır|Malatya|Sakarya|Kocaeli|Lefkoşa|Gaziantep|Van|Elazığ|Isparta|Bolu|Denizli|Kahramanmaraş|Sivas|Edirne|Çanakkale|New York|London|Londra|Paris|Oxford|Cambridge|Chicago|Berlin|Boston|Los Angeles|Princeton|Stanford|Thousand Oaks|Malden|Abingdon|Baltimore|Berkeley|Durham|Minneapolis|Bloomington|Frankfurt|Leiden|Amsterdam|Wiesbaden|Basingstoke|Newbury Park|Beverly Hills|Harmondsworth|Middlesex|Westport|Philadelphia|Toronto)\s*:\s*[\p{Lu}]/u;
+const PUBLISHERS = 'Metis|İletişim|Iletisim|Remzi|Bağlam|Ayrıntı|İmge|Dost|Nobel|Pegem|Seçkin|Siyasal|Phoenix|Doğu Batı|Yapı Kredi|YKY|Türkiye İş Bankası|İş Bankası|Can|Everest|Alfa|Say|Kabalcı|Anı|Vadi|Ötüken|Timaş|Küre|Dergâh|Dergah|Beta|Literatür|Paradigma|Kırmızı Kedi|Sel|Hece|Ketebe|Belge|Versus|Ütopya|Notos|Orient|Ensar|İnsan|Kapı|Hil|Yordam|Nirengi|Liberte|Doruk|Palme|Akçağ|Lotus|Harmoni|Detay|Ekin|Umuttepe|Atıf|Pinhan|Tekin|Gündoğan|Cem|Kalkedon|Sentez|İthaki|Agora|Otonom|Sümer|Kitap|Pinhan|Türk Tarih Kurumu|TTK|Türk Dil Kurumu|TDK|Diyanet|TDV|İSAM|Routledge|Sage|SAGE|Polity|Verso|Blackwell|Wiley|Wiley-Blackwell|Penguin|Vintage|Basic Books|Free Press|Macmillan|Palgrave|Palgrave Macmillan|Springer|Bloomsbury|Edward Elgar|Allen & Unwin|Doubleday|Harper|HarperCollins|Anchor|Pluto|Zed|I\\. ?B\\. Tauris|Norton|Beacon|Guilford|Brill|Hurst|Penguin Books|Fontana|Basil Blackwell|Allyn & Bacon|Pearson|McGraw-Hill|Prentice Hall|Simon & Schuster|Random House|Knopf|Picador|Granta|Continuum|Ashgate|Rowman & Littlefield|Lexington|Transaction';
+const PUB_END = new RegExp(`(?:^|[:.,]\\s*)(?:${PUBLISHERS}|[\\p{Lu}][\\p{L}.&\\- ]{0,40}(?:University Press|Üniversitesi Yayınları|Press))(?:\\s+(?:Yayın\\p{L}*|Kitabevi|Yayınevi|Press|Books|Publishing|Publications|Publishers|Basımevi|Matbaası))?\\s*(?:,\\s*(?:1[5-9]|20)\\d\\d[a-z]?)?\\.?\\s*$`, 'u');
+
+/** Künyenin türünü tahmin eder: makale, kitap, kitap bölümü, tez, web ya da rapor. */
+export function detectType(raw, ref = null) {
   const r = raw.toLowerCase();
+  const noUrl = raw.replace(/https?:\/\/\S+|doi:\s*\S+/gi, '').trim();
   if (/(yüksek lisans|doktora|sanatta yeterlik|tez(i)?\b|thesis|dissertation|ulusal tez merkezi|tez\.yok)/.test(r)) return 'thesis';
-  if (/(\biçinde|\bin:|\bin [a-zçğıöşü]\. |\(eds?\.\)|\(ed\.\)|\(haz\.\)|\(der\.\)|\(ed\.?\)\s*,)/.test(r) && !/\d+\s*\(\d+\)/.test(r)) return 'chapter';
-  if (/\d+\s*\(\s*\d+\s*\)\s*[,:]\s*\d+|cilt|vol\.|sayı|issue|journal|dergisi|review|quarterly|bulletin|annals/.test(r)) return 'article';
-  if (/(yayın(lar)?ı|yayınevi|yayıncılık|kitabevi|press|publish|books|basım|baskı|edition|matbaa|çev\.|trans\.)/.test(r)) return 'book';
+  if (/(\biçinde|\bin:|\bin [a-zçğıöşü]\. |\(eds?\.\)|\(ed\.\)|\(haz\.\)|\(der\.\)|\(ed\.?\)\s*,|\bed\. by\b)/.test(r) && !/\d+\s*\(\d+\)\s*[,:]/.test(r)) return 'chapter';
+  const journalLike = /\d+\s*[(/]\s*\d+\s*\)?\s*[,:]\s*\d+|\bcilt\b|\bvol\.|\bsayı\b|\bissue\b|journal|dergisi|review|quarterly|bulletin|annals|studies\s*,?\s*\d|\bsosyoloji\s+dergisi/.test(r);
+  const bookLike = /(yayın(lar)?ı|yayınevi|yayıncılık|kitabevi|basımevi|press|publish|\bbooks\b|\d+\.\s*bas(ı|k)\w*|edition|matbaa|çev\.|\btrans\.|translated)/.test(r) || CITY_PUB.test(raw) || PUB_END.test(noUrl);
+  if (journalLike && !CITY_PUB.test(raw)) return 'article';
+  if (bookLike) return 'book';
   if (/(erişim|retrieved|accessed|adresinden|from https?:)/.test(r) || (/https?:\/\//.test(r) && !/doi\.org/.test(r))) return 'web';
   if (/(rapor|report|kanun|resmî gazete|resmi gazete|yönetmelik)/.test(r)) return 'report';
+  if (journalLike || /10\.\d{4,9}\//.test(raw)) return 'article';
+  // Yıldan sonra cilt, sayı ya da sayfa numarası yoksa büyük olasılıkla kitaptır (APA: "... Başlık. Metis.")
+  if (ref && ref.style !== 'isnad' && ref.year) {
+    const after = noUrl.slice(noUrl.indexOf(String(ref.year)) + 4);
+    if (!/\d/.test(after.replace(/\(\s*\d+\.?\s*(bs|bas\w*|ed)\.?\s*\)/gi, ''))) return 'book';
+  }
+  if (ref && ref.style === 'isnad' && !/\d+\s*[-–]\s*\d+/.test(noUrl)) return 'book';
   return 'article';
 }
 

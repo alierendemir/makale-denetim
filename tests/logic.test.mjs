@@ -6,7 +6,6 @@ import { checkReference } from '../js/lookup.js';
 import { scoreArticle, findDuplicates } from '../js/score.js';
 import { extractCitations, matchCitations } from '../js/intext.js';
 import { compareAbstracts } from '../js/abstracts.js';
-import { buildLetter } from '../js/letter.js';
 import { buildPrompt } from '../js/prompt.js';
 import { net, titleSim } from '../js/util.js';
 import { mockFetch } from './fixtures/mockapi.mjs';
@@ -111,13 +110,7 @@ test('öz ve özet karşılaştırması sayı farkını yakalar', () => {
   assert.doesNotMatch(txt, /98/);
 });
 
-test('mektup ve istem oluşturulur, gönderim içermez', () => {
-  const l = buildLetter({ kind: 'concern', findings: ['Kaynak 2 yanlış DOI taşıyor.'], article: { title: 'Örnek', doi: '10.1/x' } });
-  assert.match(l, /Sayın Editör/);
-  assert.match(l, /Kaynak 2/);
-  const en = buildLetter({ kind: 'retraction', lang: 'en', anonymous: false, senderName: 'Dr. X' });
-  assert.match(en, /Dear Editor/);
-  assert.match(en, /Dr\. X/);
+test('yapay zekâ istemi oluşturulur', () => {
   const p = buildPrompt({ title: 'T', body: 'metin', focus: { gender: true } });
   assert.match(p, /mağduru suçlayan/);
 });

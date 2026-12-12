@@ -1,4 +1,4 @@
-// Arayüz: sekmeler, kaynakça taraması, PDF okuyucu ve çözümleme, istem ve mektup oluşturma.
+// Arayüz: sekmeler, kaynakça taraması, PDF okuyucu ve çözümleme, istem oluşturma.
 
 import { parseBibliography, findBibliographySection, extractDoi } from './refparse.js';
 import { checkReference, searchLinks, settings as lookupSettings, crossrefReferencesOf, orcidName } from './lookup.js';
@@ -8,7 +8,6 @@ import { extractPages, joinPages, findSections } from './pdftext.js';
 import { extractCitations, matchCitations, numericCitationCheck } from './intext.js';
 import { compareAbstracts } from './abstracts.js';
 import { buildPrompt } from './prompt.js';
-import { buildLetter, CRITERIA, COPE_SOURCES, ANON_NOTE } from './letter.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 
@@ -316,7 +315,6 @@ function renderRef(r) {
       </dl>
       <div class="links">
         ${[...mLinks, ...links].map((l) => `<a href="${h(l.url)}" target="_blank" rel="noopener"${l.copy ? ` data-copy="${h(l.copy)}"` : ''}>${h(l.label)}</a>`).join('')}
-        ${r.issues.some((i) => i.severity !== 'minor' && i.severity !== 'info') ? `<button data-letter="${r.ref.id}">Mektuba ekle</button>` : ''}
       </div>
     </details>
   </li>`;
@@ -522,40 +520,6 @@ function makePrompt() {
   showMsg($('#promptMsg'), s ? `İstem hazır (${Math.round(p.length / 1000)} bin karakter). Kopyalayıp Claude'a yapıştırın.` : 'PDF yüklenmediği için istem yalnız künye, özet ve kaynakça içeriyor. Makale metnini de incelemek için 2. aşamada PDF yükleyin.', s ? 'ok' : '');
 }
 
-// ---------- Mektup ----------
-
-function renderCriteria() {
-  const c = Object.values(CRITERIA)
-    .map((k) => `<h4>${h(k.title)}</h4><p class="muted small">${h(k.note)}</p><ul>${k.items.map((i) => `<li>${h(i)}</li>`).join('')}</ul>`)
-    .join('');
-  $('#criteria').innerHTML = `<div class="crit">${c}</div><h4>Kaynaklar</h4><ul class="plain small">${COPE_SOURCES.map((s) => `<li>${h(s.text)} <a href="${h(s.url)}" target="_blank" rel="noopener">${h(s.url)}</a></li>`).join('')}</ul>`;
-  $('#anonNote').textContent = ANON_NOTE;
-}
-
-function makeLetter() {
-  const findings = $('#lFindings').value.split('\n').map((l) => l.trim()).filter(Boolean);
-  const a = state.article;
-  const txt = buildLetter({
-    kind: $('#lKind').value,
-    lang: $('#lLang').value,
-    anonymous: $('#lAnon').checked,
-    senderName: $('#lName').value.trim(),
-    findings,
-    article: { title: a.title, authors: a.authors, year: a.year, journal: a.journal, doi: a.doi, url: a.url },
-  });
-  $('#letterOut').value = txt;
-  $('#copyLetter').disabled = false;
-}
-
-function addToLetter(id) {
-  const r = state.results.find((x) => x?.ref.id === id);
-  if (!r) return;
-  const text = `Kaynakçadaki ${id}. kaynak ("${r.ref.raw.slice(0, 160)}${r.ref.raw.length > 160 ? '…' : ''}"): ${r.issues.filter((i) => i.severity !== 'minor').map((i) => i.text).join(' ')}`;
-  const ta = $('#lFindings');
-  ta.value = (ta.value.trim() ? `${ta.value.trim()}\n` : '') + text;
-  toast('Bulgu mektup taslağına eklendi');
-}
-
 // ---------- Olaylar ----------
 
 function bind() {
@@ -592,8 +556,6 @@ function bind() {
     renderResults();
   });
   $('#refList').addEventListener('click', (e) => {
-    const lb = e.target.closest('[data-letter]');
-    if (lb) addToLetter(Number(lb.dataset.letter));
     const cp = e.target.closest('[data-copy]');
     if (cp) {
       copy(cp.dataset.copy);
@@ -650,13 +612,6 @@ function bind() {
   $('#buildPrompt').addEventListener('click', makePrompt);
   $('#copyPrompt').addEventListener('click', () => copy($('#promptOut').value));
 
-  $('#buildLetter').addEventListener('click', makeLetter);
-  $('#copyLetter').addEventListener('click', () => copy($('#letterOut').value));
-  $('#lAnon').addEventListener('change', (e) => {
-    $('#lName').hidden = e.target.checked;
-    $('#lNameLabel').hidden = e.target.checked;
-  });
-
   $('#saveSettings').addEventListener('click', saveSettings);
 }
 
@@ -701,7 +656,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 $('#version').textContent = `Sürüm ${VERSION}. iPhone'da Safari'de Paylaş > Ana Ekrana Ekle, Android'de Chrome menüsünden Uygulamayı yükle ile kurulur.`;
 loadSettings();
 bind();
-renderCriteria();
 updateRefCount();
 
 // Test ve hata ayıklama için

@@ -27,7 +27,6 @@
     <button role="tab" data-tab="refs" aria-selected="true">1. Kaynakça</button>
     <button role="tab" data-tab="pdf">2. PDF</button>
     <button role="tab" data-tab="ai">Yapay zekâ</button>
-    <button role="tab" data-tab="letter">Editöre mektup</button>
     <button role="tab" data-tab="settings">Ayarlar</button>
   </nav>
 
@@ -140,43 +139,6 @@
       </div>
     </section>
 
-    <!-- EDİTÖRE MEKTUP -->
-    <section id="tab-letter" class="tab">
-      <div class="card">
-        <h2>Editöre endişe mektubu</h2>
-        <p class="warn-box">Otomatik bulgular yanılabilir. Bir meslektaşa yöneltilen haksız bir suçlama ciddi zarar verir. Her bulguyu makalenin kendisinden ve kaynağın aslından kontrol etmeden mektup göndermeyin. Uygulama mektubu göndermez, yalnızca taslak hazırlar.</p>
-        <div class="grid2">
-          <label>Talep türü
-            <select id="lKind">
-              <option value="correction">Düzeltme (erratum/corrigendum)</option>
-              <option value="concern">Endişe bildirimi (expression of concern)</option>
-              <option value="retraction">Geri çekme değerlendirmesi</option>
-            </select>
-          </label>
-          <label>Dil
-            <select id="lLang">
-              <option value="tr">Türkçe</option>
-              <option value="en">İngilizce</option>
-            </select>
-          </label>
-        </div>
-        <label class="inline"><input type="checkbox" id="lAnon" checked /> Kimliğimi belirtmeyeyim</label>
-        <label for="lName" id="lNameLabel" hidden>Ad, unvan ve kurum</label>
-        <input id="lName" type="text" hidden />
-        <label for="lFindings">Bulgular (her satıra bir bulgu, sayfa ya da kaynak numarasıyla)</label>
-        <textarea id="lFindings" rows="7" placeholder="Kaynakça sonuçlarında “Mektuba ekle” düğmesiyle bulgu ekleyebilir ya da kendiniz yazabilirsiniz."></textarea>
-        <div class="row wrap">
-          <button id="buildLetter" class="primary">Taslağı oluştur</button>
-          <button id="copyLetter" class="secondary" disabled>Kopyala</button>
-        </div>
-        <textarea id="letterOut" rows="14"></textarea>
-        <div id="anonNote" class="muted small"></div>
-      </div>
-      <div class="card">
-        <h3>COPE ölçütleri</h3>
-        <div id="criteria"></div>
-      </div>
-    </section>
 
     <!-- AYARLAR -->
     <section id="tab-settings" class="tab">

@@ -5,7 +5,7 @@
   "description": "Akademik makalelerde kaynakça ve içerik denetimi için ücretsiz, üyeliksiz web uygulaması",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/logic.test.mjs tests/pdf.test.mjs",
+    "test": "node --test tests/logic.test.mjs tests/turkish.test.mjs tests/pdf.test.mjs",
     "start": "npx serve ."
   }
 }
