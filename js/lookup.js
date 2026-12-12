@@ -218,7 +218,12 @@ export function isTurkish(ref) {
   return /[çğıöşüÇĞİÖŞÜ]/.test(t) || /\b(ve|bir|ile|için|üzerine|açısından|dergisi|üniversitesi|araştırma(ları)?|toplum\w*|kadın)\b/i.test(t);
 }
 
-const MATCH_OK = (c) => c.titleSim >= 0.8 || (c.titleSim >= 0.62 && (c.authorMatch ?? 0) >= 0.5 && (c.yearDiff ?? 0) <= 1);
+// Yazarlar hiç uyuşmuyorsa yalnız başlık benzerliği yetmez ("Türk Modernleşmesi" gibi kısa başlıklar
+// başka yazarların kitaplarıyla karışabilir). Başlık ve yıl tam tutuyorsa yanlış yazar uyarısı için eşleşme kabul edilir.
+const MATCH_OK = (c) =>
+  c.authorMatch === 0
+    ? c.titleSim >= 0.95 && (c.yearDiff ?? 0) <= 1
+    : c.titleSim >= 0.8 || (c.titleSim >= 0.62 && (c.authorMatch ?? 0) >= 0.5 && (c.yearDiff ?? 0) <= 1);
 
 /**
  * Bir kaynağı denetler. Dönen nesne: { status, issues[], match, candidates, links }

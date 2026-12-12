@@ -97,3 +97,12 @@ Karakaya, H. (2018). Toplumsal cinsiyet algısı, din ve kadın. Journal of Anal
   assert.ok(res[2].issues.some((i) => i.code === 'doi-title'));
   assert.equal(res[3].status, 'ok', JSON.stringify(res[3].issues));
 });
+
+test('kısa başlık başka yazarın kitabıyla eşleşmez', async () => {
+  const { compare } = await import('../js/lookup.js');
+  const [ref] = parseBibliography('Mardin, Şerif. Türk Modernleşmesi. İstanbul: İletişim, 1991.');
+  const c = compare(ref, { title: 'Türk Modernleşmesi', year: 2025, authors: ['Remziye Altuner'] });
+  assert.equal(c.authorMatch, 0);
+  const ok = c.titleSim >= 0.95 && c.yearDiff <= 1;
+  assert.equal(ok, false);
+});
