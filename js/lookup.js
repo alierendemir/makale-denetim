@@ -1,0 +1,336 @@
+// Her kaynağı ücretsiz ve üyelik istemeyen açık veri tabanlarında arar:
+// OpenAlex, Crossref ve Semantic Scholar. Bulunan kaydı künyeyle karşılaştırır.
+
+import { getJson, titleSim, authorOverlap, currentYear, fold } from './util.js';
+
+const OA = 'https://api.openalex.org';
+const CR = 'https://api.crossref.org';
+const S2 = 'https://api.semanticscholar.org/graph/v1';
+
+export const settings = { openalexKey: '' };
+
+function oaUrl(path, params = {}) {
+  const u = new URL(OA + path);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  if (settings.openalexKey) u.searchParams.set('api_key', settings.openalexKey);
+  return u.toString();
+}
+
+/** Başlıktaki çevirmen, tez türü gibi parantez içi eklentileri atar. */
+export function cleanTitle(t) {
+  return String(t || '')
+    .replace(/\((?:[^()]*?(?:çev|haz|ed|eds|trans|tez|thesis|dissertation|yayımlanmamış|basılmamış|unpublished)[^()]*)\)/gi, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// ---- Kayıt biçimlerini ortak yapıya çevirme ----
+
+export function fromOpenAlex(w) {
+  if (!w) return null;
+  return {
+    source: 'OpenAlex',
+    id: w.id,
+    title: (w.title || w.display_name || '').replace(/^\s*(RETRACTED|WITHDRAWN)\s*:\s*/i, ''),
+    year: w.publication_year || null,
+    authors: (w.authorships || []).map((a) => a.author?.display_name).filter(Boolean),
+    orcids: (w.authorships || [])
+      .map((a) => (a.author?.orcid ? { name: a.author.display_name, orcid: a.author.orcid } : null))
+      .filter(Boolean),
+    doi: w.doi ? w.doi.replace(/^https?:\/\/doi\.org\//i, '') : null,
+    venue: w.primary_location?.source?.display_name || '',
+    type: w.type || '',
+    retracted: !!w.is_retracted,
+    url: w.doi || w.id,
+  };
+}
+
+export function fromCrossref(it) {
+  if (!it) return null;
+  const year =
+    it.issued?.['date-parts']?.[0]?.[0] ||
+    it['published-print']?.['date-parts']?.[0]?.[0] ||
+    it['published-online']?.['date-parts']?.[0]?.[0] ||
+    it.created?.['date-parts']?.[0]?.[0] ||
+    null;
+  return {
+    source: 'Crossref',
+    id: it.DOI,
+    title: [...(it.title || []), ...(it.subtitle || [])].join(': '),
+    year,
+    authors: (it.author || it.editor || []).map((a) => [a.given, a.family].filter(Boolean).join(' ') || a.name).filter(Boolean),
+    orcids: (it.author || [])
+      .filter((a) => a.ORCID)
+      .map((a) => ({ name: [a.given, a.family].filter(Boolean).join(' '), orcid: a.ORCID })),
+    doi: it.DOI || null,
+    venue: (it['container-title'] || [])[0] || it.publisher || '',
+    type: it.type || '',
+    // Crossref'te geri çekme bilgisi orijinal makalede değil, geri çekme duyurusunda durur.
+    // Bu yüzden geri çekilme bilgisi OpenAlex'ten alınır.
+    retracted: false,
+    url: it.DOI ? `https://doi.org/${it.DOI}` : it.URL,
+  };
+}
+
+export function fromS2(p) {
+  if (!p) return null;
+  return {
+    source: 'Semantic Scholar',
+    id: p.paperId,
+    title: p.title || '',
+    year: p.year || null,
+    authors: (p.authors || []).map((a) => a.name).filter(Boolean),
+    orcids: [],
+    doi: p.externalIds?.DOI || null,
+    venue: p.venue || '',
+    type: '',
+    retracted: false,
+    url: p.paperId ? `https://www.semanticscholar.org/paper/${p.paperId}` : null,
+  };
+}
+
+// ---- Tek tek sorgular ----
+
+export async function openAlexByDoi(doi) {
+  const r = await getJson(oaUrl(`/works/doi:${encodeURIComponent(doi.toLowerCase())}`));
+  if (r.notFound) return { notFound: true };
+  if (r.error) return { error: r.error };
+  return { record: fromOpenAlex(r.data) };
+}
+
+export async function crossrefByDoi(doi) {
+  const r = await getJson(`${CR}/works/${encodeURIComponent(doi)}`);
+  if (r.notFound) return { notFound: true };
+  if (r.error) return { error: r.error };
+  return { record: fromCrossref(r.data?.message), raw: r.data?.message };
+}
+
+export async function crossrefSearch(ref) {
+  const q = ref.raw.replace(/https?:\/\/\S+/g, '').slice(0, 400);
+  const u = new URL(`${CR}/works`);
+  u.searchParams.set('query.bibliographic', q);
+  u.searchParams.set('rows', '5');
+  u.searchParams.set('select', 'DOI,title,subtitle,author,editor,issued,published-print,published-online,created,container-title,publisher,type,URL');
+  let r = await getJson(u.toString());
+  if (r.error === 'HTTP 400') {
+    // Alan seçimi reddedilirse seçim olmadan yeniden dene
+    u.searchParams.delete('select');
+    r = await getJson(u.toString());
+  }
+  if (r.error) return { error: r.error };
+  return { records: (r.data?.message?.items || []).map(fromCrossref) };
+}
+
+export async function openAlexSearch(ref) {
+  const title = cleanTitle(ref.title);
+  if (title.length < 8) return { records: [] };
+  const r = await getJson(oaUrl('/works', { search: title.slice(0, 250), per_page: '5' }));
+  if (r.error) return { error: r.error };
+  return { records: (r.data?.results || []).map(fromOpenAlex) };
+}
+
+export async function s2Match(ref) {
+  const title = cleanTitle(ref.title);
+  if (title.length < 8) return { records: [] };
+  const u = new URL(`${S2}/paper/search/match`);
+  u.searchParams.set('query', title.slice(0, 250));
+  u.searchParams.set('fields', 'title,year,authors,externalIds,venue');
+  const r = await getJson(u.toString(), { retries: 1 });
+  if (r.notFound) return { records: [] };
+  if (r.error) return { error: r.error };
+  return { records: (r.data?.data || []).map(fromS2) };
+}
+
+// ---- Karşılaştırma ----
+
+/** Bir kaydın kaynağa ne kadar uyduğunu ölçer. */
+export function compare(ref, rec) {
+  const t = cleanTitle(ref.title);
+  // Başlık ayrıştırılamadıysa kayıt başlığının kelimelerini ham künyede ara
+  const tSim = t.length >= 8 ? titleSim(t, rec.title) : titleSim(rec.title, ref.raw);
+  const au = authorOverlap(ref.authors, rec.authors);
+  const yd = ref.year && rec.year ? Math.abs(ref.year - rec.year) : null;
+  let score = tSim;
+  if (au !== null) score = score * 0.75 + au * 0.25;
+  if (yd !== null) score -= Math.min(yd, 5) * 0.03;
+  return { titleSim: tSim, authorMatch: au, yearDiff: yd, score };
+}
+
+function best(ref, records) {
+  let top = null;
+  for (const rec of records || []) {
+    if (!rec || !rec.title) continue;
+    const c = compare(ref, rec);
+    if (!top || c.score > top.cmp.score) top = { rec, cmp: c };
+  }
+  return top;
+}
+
+const MATCH_OK = (c) => c.titleSim >= 0.8 || (c.titleSim >= 0.62 && (c.authorMatch ?? 0) >= 0.5 && (c.yearDiff ?? 0) <= 1);
+
+/**
+ * Bir kaynağı denetler. Dönen nesne: { status, issues[], match, candidates, links }
+ * status: 'ok' | 'warn' | 'problem' | 'unverified'
+ */
+export async function checkReference(ref) {
+  const out = { ref, status: 'unverified', issues: [], match: null, cmp: null, sources: [], errors: [] };
+  const add = (severity, code, text) => out.issues.push({ severity, code, text });
+  const thisYear = currentYear();
+
+  // Yerel kontroller
+  if (ref.year && ref.year > thisYear) add('serious', 'future', `Yayın yılı (${ref.year}) gelecekte görünüyor.`);
+  if (!ref.year && !/(t\.y\.|n\.d\.|tarihsiz)/i.test(ref.raw)) add('minor', 'noyear', 'Kaynakta yayın yılı bulunamadı.');
+
+  // 1) DOI varsa doğrudan çöz
+  if (ref.doi) {
+    const [oa, cr] = await Promise.all([openAlexByDoi(ref.doi), crossrefByDoi(ref.doi)]);
+    if (oa.error) out.errors.push(`OpenAlex: ${oa.error}`);
+    if (cr.error) out.errors.push(`Crossref: ${cr.error}`);
+    const recs = [cr.record, oa.record].filter(Boolean);
+    if (recs.length) {
+      out.sources = recs.map((r) => r.source);
+      const b = best(ref, recs);
+      out.match = mergeRecords(b.rec, recs);
+      out.cmp = b.cmp;
+      if (b.cmp.titleSim < 0.45) {
+        add('serious', 'doi-other', `Kaynaktaki DOI başka bir yayına ait görünüyor: "${b.rec.title}" (${b.rec.year || 'yıl yok'}).`);
+      }
+    } else if (oa.notFound && cr.notFound) {
+      add('serious', 'doi-missing', `DOI (${ref.doi}) Crossref ve OpenAlex'te bulunamadı. DOI yanlış yazılmış ya da kaynak uydurma olabilir.`);
+    }
+  }
+
+  // 2) DOI yoksa ya da DOI eşleşmediyse künyeyle ara
+  if (!out.match || out.issues.some((i) => i.code === 'doi-other')) {
+    const found = await searchAll(ref, out);
+    if (found && MATCH_OK(found.cmp)) {
+      if (out.match) {
+        add('info', 'doi-suggest', `Künyeye uyan kayıt: "${found.rec.title}"${found.rec.doi ? `, doğru DOI büyük olasılıkla ${found.rec.doi}` : ''}.`);
+      } else {
+        out.match = found.rec;
+        out.cmp = found.cmp;
+      }
+    } else if (!out.match && found && found.cmp.titleSim >= 0.5) {
+      out.candidate = found.rec;
+      out.candidateCmp = found.cmp;
+    }
+  }
+
+  // 3) Bulunan kaydı ayrıntılı karşılaştır
+  if (out.match && !out.issues.some((i) => i.code === 'doi-other')) {
+    const c = out.cmp;
+    if (c.yearDiff !== null && c.yearDiff >= 2) {
+      add('moderate', 'year', `Yıl uyuşmuyor: kaynakta ${ref.year}, kayıtta ${out.match.year}.`);
+    } else if (c.yearDiff === 1) {
+      add('minor', 'year1', `Yıl bir yıl farklı (kaynakta ${ref.year}, kayıtta ${out.match.year}). Çevrim içi ve basılı yıl farkı olabilir.`);
+    }
+    if (c.authorMatch !== null && c.authorMatch < 0.5 && out.match.authors.length) {
+      add('moderate', 'author', `Yazar adları kayıtla uyuşmuyor. Kayıttaki yazarlar: ${out.match.authors.slice(0, 5).join(', ')}${out.match.authors.length > 5 ? ' vd.' : ''}.`);
+    }
+    if (c.titleSim < 0.8 && c.titleSim >= 0.62) {
+      add('minor', 'title', `Başlık kayıttakinden biraz farklı yazılmış. Kayıttaki başlık: "${out.match.title}".`);
+    }
+    // Geri çekilme bilgisi için OpenAlex'e DOI ile bak (ücretsiz sorgu)
+    if (out.match.doi && out.match.source !== 'OpenAlex' && !out.sources.includes('OpenAlex')) {
+      const oa = await openAlexByDoi(out.match.doi);
+      if (oa.record) {
+        out.match = mergeRecords(out.match, [out.match, oa.record]);
+        out.sources.push('OpenAlex');
+      }
+    }
+    if (out.match.retracted) add('serious', 'retracted', 'Atıf yapılan yayın geri çekilmiş (retracted) olarak kayıtlı. Makalede bu durum belirtilmiyorsa sorunludur.');
+  }
+
+  // 4) Durum
+  if (!out.match) {
+    if (ref.type === 'thesis') add('minor', 'thesis', 'Tez, uluslararası veri tabanlarında bulunamadı. YÖK Ulusal Tez Merkezi\'nde kontrol edin.');
+    else if (ref.type === 'book' || ref.type === 'chapter') add('minor', 'book', 'Kitap ya da kitap bölümü veri tabanlarında bulunamadı. Kitaplar bu kaynaklarda sıkça eksiktir, kütüphane kataloğundan kontrol edin.');
+    else if (ref.type === 'web' || ref.type === 'report') add('minor', 'web', 'Web kaynağı ya da rapor veri tabanlarında aranmaz. Bağlantıyı elle kontrol edin.');
+    else if (!out.issues.some((i) => i.code === 'doi-missing')) {
+      add(out.candidate ? 'moderate' : 'serious', 'notfound', out.candidate
+        ? `Tam uyan kayıt bulunamadı. En yakın kayıt: "${out.candidate.title}" (${out.candidate.year || 'yıl yok'}). Künye hatalı olabilir.`
+        : 'Bu kaynak OpenAlex, Crossref ve Semantic Scholar\'da bulunamadı. Künye hatalı ya da kaynak uydurma olabilir. Türkçe dergiler bu veri tabanlarında eksik olabileceğinden DergiPark\'ta da arayın.');
+    }
+  }
+  const sev = out.issues.map((i) => i.severity);
+  if (sev.includes('serious')) out.status = 'problem';
+  else if (sev.includes('moderate')) out.status = 'warn';
+  else if (out.match) out.status = 'ok';
+  else out.status = 'unverified';
+  if (!out.match && out.errors.length && !out.issues.some((i) => i.severity !== 'minor')) out.status = 'unverified';
+  return out;
+}
+
+async function searchAll(ref, out) {
+  let top = null;
+  const consider = (res, name) => {
+    if (res.error) {
+      out.errors.push(`${name}: ${res.error}`);
+      return;
+    }
+    const b = best(ref, res.records);
+    if (b && (!top || b.cmp.score > top.cmp.score)) top = b;
+  };
+  consider(await crossrefSearch(ref), 'Crossref');
+  if (top && MATCH_OK(top.cmp) && top.cmp.titleSim >= 0.9) return top;
+  consider(await openAlexSearch(ref), 'OpenAlex');
+  if (top && MATCH_OK(top.cmp)) return top;
+  consider(await s2Match(ref), 'Semantic Scholar');
+  return top;
+}
+
+function mergeRecords(primary, recs) {
+  const m = { ...primary };
+  for (const r of recs) {
+    if (!r) continue;
+    if (!m.orcids?.length && r.orcids?.length) m.orcids = r.orcids;
+    else if (r.orcids?.length) {
+      const seen = new Set(m.orcids.map((o) => o.orcid));
+      m.orcids = [...m.orcids, ...r.orcids.filter((o) => !seen.has(o.orcid))];
+    }
+    m.retracted = m.retracted || r.retracted;
+    if (!m.doi && r.doi) m.doi = r.doi;
+    if (!m.venue && r.venue) m.venue = r.venue;
+    if (r.source === 'OpenAlex') m.openalexId = r.id;
+  }
+  return m;
+}
+
+// ---- Kullanıcı için arama bağlantıları ----
+
+export function searchLinks(ref) {
+  const t = cleanTitle(ref.title) || ref.raw.slice(0, 150);
+  const q = encodeURIComponent(t);
+  const links = [
+    { label: 'Google Akademik', url: `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${t}"`)}` },
+    { label: 'DergiPark', url: `https://dergipark.org.tr/tr/search?q=${q}` },
+  ];
+  if (ref.type === 'thesis') links.unshift({ label: 'YÖK Tez', url: 'https://tez.yok.gov.tr/UlusalTezMerkezi/tarama.jsp', copy: t });
+  if (ref.doi) links.unshift({ label: 'DOI', url: `https://doi.org/${ref.doi}` });
+  return links;
+}
+
+/** Makalenin kendi DOI'si biliniyorsa Crossref'e yatırılmış kaynakçayı getirir. */
+export async function crossrefReferencesOf(doi) {
+  const r = await crossrefByDoi(doi);
+  if (!r.raw) return { error: r.error || 'Crossref kaydı bulunamadı' };
+  const refs = (r.raw.reference || [])
+    .map((x) => x.unstructured || [x.author, x.year && `(${x.year})`, x['article-title'] || x['volume-title'], x['journal-title'], x.DOI && `https://doi.org/${x.DOI}`].filter(Boolean).join(' '))
+    .filter(Boolean);
+  return { record: r.record, references: refs };
+}
+
+/** ORCID kimliğinin kime ait olduğunu ORCID'in açık arayüzünden okur. */
+export async function orcidName(orcid) {
+  const id = String(orcid).replace(/^https?:\/\/orcid\.org\//, '');
+  const r = await getJson(`https://pub.orcid.org/v3.0/${id}/person`);
+  if (r.error || r.notFound) return null;
+  const n = r.data?.name;
+  if (!n) return null;
+  return [n['given-names']?.value, n['family-name']?.value].filter(Boolean).join(' ');
+}
+
+export function normalizeForDupes(ref) {
+  return fold(cleanTitle(ref.title)).replace(/[^a-z0-9]/g, '');
+}

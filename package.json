@@ -1,0 +1,11 @@
+{
+  "name": "makale-denetim",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Akademik makalelerde kaynakça ve içerik denetimi için ücretsiz, üyeliksiz web uygulaması",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/logic.test.mjs tests/pdf.test.mjs",
+    "start": "npx serve ."
+  }
+}
