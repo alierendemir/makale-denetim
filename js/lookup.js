@@ -519,7 +519,7 @@ export function searchLinks(ref) {
   ];
   if (['book', 'chapter'].includes(ref.type) || isTurkish(ref)) {
     const bt = encodeURIComponent(bookQuery(ref).title || t);
-    links.push({ label: 'Kitapyurdu', url: `https://www.kitapyurdu.com/index.php?route=product/search&filter_name=${bt}` });
+    links.push({ label: 'Kitapyurdu', url: `https://www.kitapyurdu.com/index.php?route=product/list&filter_name=${bt}` });
     links.push({ label: 'Google Books', url: `https://www.google.com/search?tbm=bks&q=${bt}` });
   }
   if (ref.type === 'thesis') links.unshift({ label: 'YÖK Tez', url: 'https://tez.yok.gov.tr/UlusalTezMerkezi/tarama.jsp', copy: t });
