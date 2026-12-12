@@ -40,7 +40,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 
 - **Consensus, Elicit ve scite** ücretli API anahtarı istediği için uygulamaya bağlanmamıştır.
 - **YÖK Tez**'in açık bir sorgu arayüzü yoktur. Uygulama tez başlığını kopyalar ve arama sayfasını açar.
-- **Kitaplar** veri tabanlarında sıkça eksiktir ve içerikleri çoğunlukla açık değildir. Google Books anahtarsız kullanımda Google'ın ortak sınırına takılabilir, o zaman kitaplar yalnız Open Library'de aranır. Ayarlar'a ücretsiz bir Books API anahtarı eklenebilir. Bu yüzden bulunamayan kitaplar ağır sorun sayılmaz, "kitapta bu yok" gibi bir sonuç kesin hüküm olarak verilmez.
+- **Kitaplar** veri tabanlarında sıkça eksiktir ve içerikleri çoğunlukla açık değildir. Google Books anahtarsız sorguları şu sıralar kabul etmiyor (Aralık 2026'da Google'ın anahtarsız günlük sınırı sıfır görünüyordu), bu durumda kitaplar Open Library'de aranır. Ayarlar'a ücretsiz bir Books API anahtarı eklenince Google Books da kullanılır. Bu yüzden bulunamayan kitaplar ağır sorun sayılmaz, "kitapta bu yok" gibi bir sonuç kesin hüküm olarak verilmez.
 - **Türkçe dergiler** uluslararası veri tabanlarında eksik olabilir. Bu yüzden bulunamayan Türkçe kaynaklar "doğrulanamadı" olarak gösterilir ve puanı düşürmez. Bu kaynakları DergiPark ve Google Akademik bağlantılarından kontrol edin.
 - **Kitapların** başka baskısı ya da çevirisi kullanıldığında yıl farkı yalnızca not olarak gösterilir.
 - **OpenAlex** anahtarsız kullanımda günde yaklaşık yüz başlık aramasına izin verir (DOI sorguları bu sınıra girmez). Ayarlar'a ücretsiz bir anahtar eklenebilir. Crossref ve Semantic Scholar anahtarsız çalışır, Semantic Scholar yoğun saatlerde yavaş yanıt verebilir.
