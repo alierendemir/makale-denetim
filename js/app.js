@@ -1,7 +1,7 @@
 // Arayüz: sekmeler, kaynakça taraması, PDF okuyucu ve çözümleme, istem oluşturma.
 
 import { parseBibliography, findBibliographySection, extractDoi } from './refparse.js';
-import { checkReference, searchLinks, settings as lookupSettings, crossrefReferencesOf, orcidName } from './lookup.js';
+import { checkReference, searchLinks, settings as lookupSettings, crossrefReferencesOf, orcidName, openAlexByDoi } from './lookup.js';
 import { scoreArticle, findDuplicates, LABELS } from './score.js';
 import { proxy, isDergiparkUrl, fetchDergiparkHtml, fetchDergiparkPdf, parseDergiparkHtml, guessLang } from './dergipark.js';
 import { extractPages, joinPages, findSections } from './pdftext.js';
@@ -143,7 +143,17 @@ async function tryCrossrefRefs(doi, msg) {
     $('#bibInput').value = r.references.join('\n\n');
     return showMsg(msg, `Makalenin Crossref kaydındaki ${r.references.length} kaynak getirildi. "Taramayı başlat" ile devam edin.`, 'ok');
   }
-  showMsg(msg, 'Makale bulundu ama Crossref kaydında kaynakça yok. Kaynakçayı yapıştırın ya da 2. aşamada PDF yükleyin.', 'bad');
+  // DergiPark dergileri kaynakçayı Crossref'e yüklemiyor. Kullanıcıya makale sayfasını ve PDF'i gösterelim.
+  const oa = await openAlexByDoi(rec.doi);
+  const safe = (u) => (u && /^https:\/\//.test(u) ? u : null);
+  const page = safe(oa.record?.landingUrl) || `https://doi.org/${rec.doi}`;
+  const pdf = safe(oa.record?.pdfUrl);
+  showMsg(msg, '');
+  msg.hidden = false;
+  msg.className = 'msg bad';
+  msg.innerHTML = `Makale bulundu ama dergi kaynakçayı Crossref'e yüklememiş (DergiPark dergilerinde bu yaygındır). İki yol var:
+    <br>1. <a href="${h(page)}" target="_blank" rel="noopener">Makale sayfasını açın</a>, sayfanın tamamını kopyalayıp aşağıdaki kutuya yapıştırın. Uygulama Kaynakça bölümünü kendisi bulur.
+    <br>2. ${pdf ? `<a href="${h(pdf)}" target="_blank" rel="noopener">PDF'i indirin</a>` : 'PDF\'i indirin'} ve 2. aşamada yükleyin. Bu yol kaynakçayla birlikte makalenin tamamını da denetler.`;
 }
 
 function renderArticleInfo() {

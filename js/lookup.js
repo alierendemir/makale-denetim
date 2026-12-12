@@ -43,6 +43,8 @@ export function fromOpenAlex(w) {
     type: w.type || '',
     retracted: !!w.is_retracted,
     url: w.doi || w.id,
+    pdfUrl: w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || null,
+    landingUrl: w.primary_location?.landing_page_url || null,
   };
 }
 
