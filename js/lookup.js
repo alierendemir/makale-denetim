@@ -190,9 +190,10 @@ export async function s2Match(ref) {
 /** Bir kaydın kaynağa ne kadar uyduğunu ölçer. */
 export function compare(ref, rec) {
   const t = cleanTitle(ref.title);
-  // Başlık ayrıştırılamadıysa kayıt başlığının kelimelerini ham künyede ara
   const titles = [rec.title, ...(rec.altTitles || [])].filter(Boolean);
-  const tSim = Math.max(0, ...titles.map((x) => (t.length >= 8 ? titleSim(t, x) : titleSim(x, ref.raw))));
+  // Başlık ayrıştırılamadıysa ya da yanlış ayrıştırıldıysa kayıt başlığının kelimelerini ham künyede de ara
+  const rawText = ref.raw.replace(/https?:\/\/\S+/g, ' ');
+  const tSim = Math.max(0, ...titles.map((x) => Math.max(t.length >= 8 ? titleSim(t, x) : 0, titleSim(x, rawText) * 0.9)));
   const au = authorOverlap(ref.authors, rec.authors);
   const yd = ref.year && rec.year ? Math.abs(ref.year - rec.year) : null;
   let score = tSim;
