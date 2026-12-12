@@ -1,13 +1,19 @@
 // Her kaynağı ücretsiz ve üyelik istemeyen açık veri tabanlarında arar:
-// OpenAlex, Crossref ve Semantic Scholar. Bulunan kaydı künyeyle karşılaştırır.
+// OpenAlex, Crossref ve Semantic Scholar. Kitaplar için Google Books ve Open Library'ye de bakar.
+// Bulunan kaydı künyeyle karşılaştırır.
 
 import { getJson, titleSim, authorOverlap, currentYear, fold } from './util.js';
 
 const OA = 'https://api.openalex.org';
 const CR = 'https://api.crossref.org';
 const S2 = 'https://api.semanticscholar.org/graph/v1';
+const GB = 'https://www.googleapis.com/books/v1/volumes';
+const OL = 'https://openlibrary.org/search.json';
 
-export const settings = { openalexKey: '' };
+export const settings = { openalexKey: '', googleBooksKey: '' };
+
+// Google Books anahtarsız kullanımda ortak bir sınıra takılabilir. Sınır dolduysa oturum boyunca atlanır.
+export const gbState = { blocked: false };
 
 function oaUrl(path, params = {}) {
   const u = new URL(OA + path);
@@ -91,6 +97,76 @@ export function fromS2(p) {
     retracted: false,
     url: p.paperId ? `https://www.semanticscholar.org/paper/${p.paperId}` : null,
   };
+}
+
+export function fromGoogleBooks(v) {
+  const i = v?.volumeInfo;
+  if (!i?.title) return null;
+  const y = parseInt(String(i.publishedDate || '').slice(0, 4), 10);
+  return {
+    source: 'Google Books',
+    id: v.id,
+    title: [i.title, i.subtitle].filter(Boolean).join(': '),
+    year: Number.isFinite(y) ? y : null,
+    authors: i.authors || [],
+    orcids: [],
+    doi: null,
+    venue: i.publisher || '',
+    type: 'book',
+    isbns: (i.industryIdentifiers || []).filter((x) => /ISBN/.test(x.type)).map((x) => x.identifier),
+    retracted: false,
+    url: v.id ? `https://books.google.com/books?id=${encodeURIComponent(v.id)}` : null,
+  };
+}
+
+export function fromOpenLibrary(d, refYear) {
+  if (!d?.title) return null;
+  // Open Library bir eserin bütün baskılarının yıllarını verir, künyedeki yıla en yakın olanı alınır
+  const years = (d.publish_year || []).filter(Number.isFinite);
+  let year = d.first_publish_year || null;
+  if (refYear && years.length) year = years.reduce((a, b) => (Math.abs(b - refYear) < Math.abs(a - refYear) ? b : a));
+  return {
+    source: 'Open Library',
+    id: d.key,
+    title: [d.title, d.subtitle].filter(Boolean).join(': '),
+    year,
+    authors: d.author_name || [],
+    orcids: [],
+    doi: null,
+    venue: (d.publisher || [])[0] || '',
+    type: 'book',
+    retracted: false,
+    url: d.key ? `https://openlibrary.org${d.key}` : null,
+  };
+}
+
+/** Künyedeki ISBN'i bulur, geçerli uzunlukta değilse boş döner. */
+export function extractIsbn(raw) {
+  const m = String(raw || '').match(/ISBN(?:-1[03])?\s*:?\s*([0-9Xx][0-9Xx\s-]{8,20}[0-9Xx])/);
+  if (!m) return null;
+  const d = m[1].replace(/[^0-9Xx]/g, '').toUpperCase();
+  return d.length === 10 || d.length === 13 ? d : null;
+}
+
+/** Kitap bölümünün yer aldığı kitabın adını künyeden çıkarır. */
+export function chapterBookTitle(ref) {
+  const raw = ref.raw.replace(/https?:\/\/\S+/g, ' ');
+  const pages = '\\((?:ss?|pp?)\\.?\\s*\\d';
+  // APA: "A. Kaya (Ed.), Kitap adı içinde (ss. 45-67)" ya da "In A. Brown (Ed.), Book title (pp. 45–67)"
+  const apa = raw.match(new RegExp(`\\((?:eds?|ed|haz|der|yay\\. haz)\\.?\\)\\s*,?\\s*(.+?)(?:\\s+içinde)?\\s*${pages}`, 'iu'));
+  if (apa) return apa[1].replace(/\s+içinde$/i, '').trim();
+  const apa2 = raw.match(new RegExp(`(?:^|[.,]\\s)(?:In|İçinde)\\s*:?\\s*(.+?)\\s*${pages}`, 'u'));
+  if (apa2) return apa2[1].replace(/^.*\((?:eds?|ed|haz|der)\.?\)\s*,?\s*/i, '').trim();
+  // ISNAD: ayrıştırıcının bulduğu kitap adı
+  return ref.container && ref.container.length >= 6 ? ref.container : '';
+}
+
+/** Kitap aramasında kullanılacak başlık: kitap bölümünde bölümün değil kitabın adı aranır. */
+function bookQuery(ref) {
+  const book = ref.type === 'chapter' ? chapterBookTitle(ref) : '';
+  const chapter = book.length >= 4;
+  const title = cleanTitle(chapter ? book : ref.title).split(/[:.?!]/)[0].trim();
+  return { chapter, title, author: chapter ? '' : (ref.authors?.[0] || '').split(/[\s,]+/)[0] };
 }
 
 // ---- Tek tek sorgular ----
@@ -185,6 +261,51 @@ export async function s2Match(ref) {
   if (r.notFound) return { records: [] };
   if (r.error) return { error: r.error };
   return { records: (r.data?.data || []).map(fromS2) };
+}
+
+export async function googleBooksSearch(ref) {
+  const isbn = extractIsbn(ref.raw);
+  const { title, author } = bookQuery(ref);
+  const queries = [];
+  if (isbn) queries.push(`isbn:${isbn}`);
+  if (title.length >= 4) {
+    if (author) queries.push(`intitle:${title} inauthor:${author}`);
+    queries.push(`intitle:${title}`);
+  }
+  const records = [];
+  for (const q of queries) {
+    const u = new URL(GB);
+    u.searchParams.set('q', q);
+    u.searchParams.set('maxResults', '8');
+    u.searchParams.set('printType', 'books');
+    if (settings.googleBooksKey) u.searchParams.set('key', settings.googleBooksKey);
+    if (gbState.blocked) return { records };
+    const r = await getJson(u.toString(), { retries: 0 });
+    if (r.error === 'HTTP 429' || r.error === 'HTTP 403') {
+      gbState.blocked = true;
+      return { records, limited: true };
+    }
+    if (r.error) return records.length ? { records } : { error: r.error };
+    records.push(...(r.data?.items || []).map(fromGoogleBooks).filter(Boolean));
+    if (records.length) break;
+  }
+  return { records };
+}
+
+export async function openLibrarySearch(ref) {
+  const isbn = extractIsbn(ref.raw);
+  const { title, author } = bookQuery(ref);
+  const u = new URL(OL);
+  if (isbn) u.searchParams.set('isbn', isbn);
+  else if (title.length >= 4) {
+    u.searchParams.set('title', title);
+    if (author) u.searchParams.set('author', author);
+  } else return { records: [] };
+  u.searchParams.set('limit', '8');
+  u.searchParams.set('fields', 'key,title,subtitle,author_name,first_publish_year,publish_year,publisher');
+  const r = await getJson(u.toString());
+  if (r.error) return { error: r.error };
+  return { records: (r.data?.docs || []).map((d) => fromOpenLibrary(d, ref.year)).filter(Boolean) };
 }
 
 // ---- Karşılaştırma ----
@@ -306,13 +427,16 @@ export async function checkReference(ref) {
         out.sources.push('OpenAlex');
       }
     }
+    if (ref.type === 'chapter' && out.match.type === 'book' && /Google Books|Open Library/.test(out.match.source)) {
+      add('info', 'chapter-book', `Bölümün yer aldığı kitap bulundu: "${out.match.title}". Bölüm başlığı kitap kayıtlarında yer almadığı için ayrıca doğrulanamaz.`);
+    }
     if (out.match.retracted) add('serious', 'retracted', 'Atıf yapılan yayın geri çekilmiş (retracted) olarak kayıtlı. Makalede bu durum belirtilmiyorsa sorunludur.');
   }
 
   // 4) Durum
   if (!out.match) {
     if (ref.type === 'thesis') add('minor', 'thesis', 'Tez, uluslararası veri tabanlarında bulunamadı. YÖK Ulusal Tez Merkezi\'nde kontrol edin.');
-    else if (ref.type === 'book' || ref.type === 'chapter') add('minor', 'book', 'Kitap ya da kitap bölümü veri tabanlarında bulunamadı. Kitaplar bu kaynaklarda sıkça eksiktir, kütüphane kataloğundan kontrol edin.');
+    else if (ref.type === 'book' || ref.type === 'chapter') add('minor', 'book', 'Kitap ya da kitap bölümü Google Books, Open Library ve öteki veri tabanlarında bulunamadı. Kitapyurdu ve Milli Kütüphane bağlantılarından kontrol edin.');
     else if (ref.type === 'web' || ref.type === 'report') add('minor', 'web', 'Web kaynağı ya da rapor veri tabanlarında aranmaz. Bağlantıyı elle kontrol edin.');
     else if (!out.issues.some((i) => i.code === 'doi-missing')) {
       if (isTurkish(ref)) {
@@ -337,19 +461,33 @@ export async function checkReference(ref) {
 
 async function searchAll(ref, out) {
   let top = null;
-  const consider = (res, name) => {
+  const bookish = ['book', 'chapter'].includes(ref.type);
+  const consider = (res, name, cmpRef = ref) => {
     if (res.error) {
       out.errors.push(`${name}: ${res.error}`);
       return;
     }
-    const b = best(ref, res.records);
+    const b = best(cmpRef, res.records);
     if (b && (!top || b.cmp.score > top.cmp.score)) top = b;
+  };
+  const books = async () => {
+    // Kitap bölümünde kitabın kendisi aranır ve kitap adıyla karşılaştırılır
+    const { chapter } = bookQuery(ref);
+    const cmpRef = chapter ? { ...ref, title: chapterBookTitle(ref), authors: [] } : ref;
+    consider(await googleBooksSearch(ref), 'Google Books', cmpRef);
+    if (top && MATCH_OK(top.cmp)) return true;
+    consider(await openLibrarySearch(ref), 'Open Library', cmpRef);
+    return top && MATCH_OK(top.cmp);
   };
   consider(await crossrefSearch(ref), 'Crossref');
   if (top && MATCH_OK(top.cmp) && top.cmp.titleSim >= 0.9) return top;
+  if (bookish && (await books())) return top;
   consider(await openAlexSearch(ref), 'OpenAlex');
   if (top && MATCH_OK(top.cmp)) return top;
   consider(await s2Match(ref), 'Semantic Scholar');
+  if (top && MATCH_OK(top.cmp)) return top;
+  // Türü yanlış tahmin edilmiş kitaplar için son bir deneme
+  if (!bookish && ref.type !== 'web') await books();
   return top;
 }
 
@@ -379,6 +517,11 @@ export function searchLinks(ref) {
     { label: 'Google Akademik', url: `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${t}"`)}` },
     { label: 'DergiPark', url: `https://dergipark.org.tr/tr/search?q=${q}` },
   ];
+  if (['book', 'chapter'].includes(ref.type) || isTurkish(ref)) {
+    const bt = encodeURIComponent(bookQuery(ref).title || t);
+    links.push({ label: 'Kitapyurdu', url: `https://www.kitapyurdu.com/index.php?route=product/search&filter_name=${bt}` });
+    links.push({ label: 'Google Books', url: `https://www.google.com/search?tbm=bks&q=${bt}` });
+  }
   if (ref.type === 'thesis') links.unshift({ label: 'YÖK Tez', url: 'https://tez.yok.gov.tr/UlusalTezMerkezi/tarama.jsp', copy: t });
   if (ref.doi) links.unshift({ label: 'DOI', url: `https://doi.org/${ref.doi}` });
   return links;

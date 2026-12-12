@@ -279,6 +279,8 @@ export function detectType(raw, ref = null) {
   const r = raw.toLowerCase();
   const noUrl = raw.replace(/https?:\/\/\S+|doi:\s*\S+/gi, '').trim();
   if (/(yüksek lisans|doktora|sanatta yeterlik|tez(i)?\b|thesis|dissertation|ulusal tez merkezi|tez\.yok)/.test(r)) return 'thesis';
+  // ISNAD/Chicago kitap bölümü: “Bölüm”. Kitap Adı. ed. Ad Soyad. ...
+  if (ref?.style === 'isnad' && /[.,]\s*(?:ed|eds|haz|der|yay\. haz)\.\s+\p{Lu}/u.test(raw)) return 'chapter';
   if (/(\biçinde|\bin:|\bin [a-zçğıöşü]\. |\(eds?\.\)|\(ed\.\)|\(haz\.\)|\(der\.\)|\(ed\.?\)\s*,|\bed\. by\b)/.test(r) && !/\d+\s*\(\d+\)\s*[,:]/.test(r)) return 'chapter';
   const journalLike = /\d+\s*[(/]\s*\d+\s*\)?\s*[,:]\s*\d+|\bcilt\b|\bvol\.|\bsayı\b|\bissue\b|journal|dergisi|review|quarterly|bulletin|annals|studies\s*,?\s*\d|\bsosyoloji\s+dergisi/.test(r);
   const bookLike = /(yayın(lar)?ı|yayınevi|yayıncılık|kitabevi|basımevi|press|publish|\bbooks\b|\d+\.\s*bas(ı|k)\w*|edition|matbaa|çev\.|\btrans\.|translated)/.test(r) || CITY_PUB.test(raw) || PUB_END.test(noUrl);

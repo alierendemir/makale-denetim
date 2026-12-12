@@ -99,7 +99,7 @@ export async function pool(items, limit, worker, onEach) {
 
 /** Sunucu başına basit hız sınırlayıcı. */
 const lastCall = new Map();
-const GAP = { 'api.semanticscholar.org': 1100, 'api.openalex.org': 150, 'api.crossref.org': 120 };
+const GAP = { 'api.semanticscholar.org': 1100, 'api.openalex.org': 150, 'api.crossref.org': 120, 'www.googleapis.com': 250, 'openlibrary.org': 400 };
 
 /**
  * JSON getirir. 429 ve geçici hatalarda bir kez yeniden dener.

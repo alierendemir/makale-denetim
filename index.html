@@ -150,6 +150,9 @@
         <label for="oaKey">OpenAlex anahtarı (isteğe bağlı)</label>
         <input id="oaKey" type="text" autocomplete="off" placeholder="Boş bırakabilirsiniz" />
         <p class="muted small">Anahtarsız kullanımda OpenAlex günde yaklaşık yüz başlık aramasına izin verir. DOI ile yapılan sorgular bu sınıra girmez ve Crossref ile Semantic Scholar sınırsız çalışmaya devam eder. Çok sayıda makale tarayacaksanız ücretsiz bir anahtar ekleyebilirsiniz.</p>
+        <label for="gbKey">Google Books anahtarı (isteğe bağlı)</label>
+        <input id="gbKey" type="text" autocomplete="off" placeholder="Boş bırakabilirsiniz" />
+        <p class="muted small">Kitaplar anahtarsız da Google Books'ta aranır. Google'ın ortak sınırı dolduğunda kitaplar yalnız Open Library'de aranır. Bu durumla sık karşılaşırsanız Google Cloud'dan ücretsiz bir Books API anahtarı alıp buraya yazabilirsiniz.</p>
         <div class="row"><button id="saveSettings" class="primary">Kaydet</button><span id="settingsMsg" class="muted small"></span></div>
       </div>
       <div class="card">
@@ -158,15 +161,23 @@
           <li><b>Kaynak doğrulama:</b> DOI varsa Crossref ve OpenAlex'te çözülür. DOI yoksa künye Crossref'te, başlık OpenAlex ve Semantic Scholar'da aranır. Başlık, yazar ve yıl karşılaştırılır.</li>
           <li><b>Geri çekilmiş yayınlar:</b> OpenAlex'te geri çekilmiş olarak kayıtlı bir esere atıf varsa işaretlenir.</li>
           <li><b>Tezler:</b> YÖK Ulusal Tez Merkezi'nin açık bir arayüzü olmadığı için tezler için arama bağlantısı verilir.</li>
-          <li><b>Kitaplar:</b> Kitapların içeriği çoğunlukla açık olmadığından "kitapta bu yok" sonucu kesin hüküm olarak verilmez.</li>
+          <li><b>Kitaplar:</b> Kitaplar Google Books ve Open Library'de, ISBN varsa onunla, yoksa başlık ve yazarla aranır. Kitap bölümlerinde bölümün yer aldığı kitap aranır. Kitapyurdu'nun açık bir arayüzü olmadığı için onun için arama bağlantısı verilir. Kitapların içeriği çoğunlukla açık olmadığından "kitapta bu yok" sonucu kesin hüküm olarak verilmez.</li>
           <li><b>Puan:</b> 5 kayda değer sorun olmadığını, 1 ağır sorunları gösterir. Otomatik bir ön taramadır, hakem değerlendirmesinin yerini tutmaz.</li>
         </ul>
         <h3>Gizlilik</h3>
-        <p class="muted small">Üyelik, çerez ya da izleme yoktur. PDF dosyası cihazınızda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar ve gerekirse ORCID'e gönderilir. Ayarlar yalnız bu cihazda saklanır.</p>
+        <p class="muted small">Üyelik, çerez ya da izleme yoktur. PDF dosyası cihazınızda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız bu cihazda saklanır.</p>
         <p class="muted small" id="version"></p>
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <p>Geliştiren: <b>Ali Eren Demir</b></p>
+    <div id="otherApps" hidden>
+      <h3>Diğer uygulamalar</h3>
+      <ul class="plain" id="otherAppsList"></ul>
+    </div>
+  </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>

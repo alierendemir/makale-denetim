@@ -187,3 +187,8 @@ code { background: var(--unk-bg); padding: 1px 5px; border-radius: 5px; font-siz
   .reflist details { display: block; }
   body { background: #fff; color: #000; }
 }
+
+.site-footer { max-width: 960px; margin: 24px auto 32px; padding: 16px; border-top: 1px solid var(--line, #ddd); text-align: center; font-size: 0.9rem; color: var(--muted, #666); }
+.site-footer h3 { font-size: 0.95rem; margin: 12px 0 6px; }
+.site-footer ul { list-style: none; padding: 0; margin: 0; }
+.site-footer li { margin: 4px 0; }

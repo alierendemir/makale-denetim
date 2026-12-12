@@ -10,8 +10,9 @@ import { compareAbstracts } from './abstracts.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
+import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.2.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -80,8 +81,10 @@ function loadSettings() {
     const s = JSON.parse(localStorage.getItem('md-settings') || '{}');
     proxy.url = s.proxyUrl || '';
     lookupSettings.openalexKey = s.oaKey || '';
+    lookupSettings.googleBooksKey = s.gbKey || '';
     $('#proxyUrl').value = proxy.url;
     $('#oaKey').value = lookupSettings.openalexKey;
+    $('#gbKey').value = lookupSettings.googleBooksKey;
   } catch {
     /* boş ayar */
   }
@@ -94,7 +97,8 @@ function saveSettings() {
     return;
   }
   const oaKey = $('#oaKey').value.trim();
-  localStorage.setItem('md-settings', JSON.stringify({ proxyUrl, oaKey }));
+  const gbKey = $('#gbKey').value.trim();
+  localStorage.setItem('md-settings', JSON.stringify({ proxyUrl, oaKey, gbKey }));
   loadSettings();
   $('#settingsMsg').textContent = 'Kaydedildi.';
   updateDpButtons();
@@ -670,3 +674,14 @@ updateRefCount();
 
 // Test ve hata ayıklama için
 window.__md = { state, runCheck, parseBibliography, openPdf, LABELS };
+
+// Altbilgi: geliştiricinin öteki uygulamaları
+function renderOtherApps() {
+  const apps = OTHER_APPS.filter((x) => x && x.name && /^https:\/\//.test(x.url || ''));
+  if (!apps.length) return;
+  $('#otherAppsList').innerHTML = apps
+    .map((x) => `<li><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.name)}</a>${x.note ? ` <span class="muted">${h(x.note)}</span>` : ''}</li>`)
+    .join('');
+  $('#otherApps').hidden = false;
+}
+renderOtherApps();

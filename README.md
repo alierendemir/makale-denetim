@@ -11,6 +11,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - DergiPark makale bağlantısı, makalenin DOI'si ya da yapıştırılan kaynakça ile çalışır. DergiPark sayfasının tamamı kopyalanıp yapıştırılırsa Kaynakça bölümünü kendisi bulur.
 - APA, ISNAD ve Chicago biçimlerini tanır. Satır sonunda bölünmüş ya da boşluklu yazılmış DOI'leri birleştirir. Crossref ve OpenAlex'te bulunamayan DOI'ler DataCite'ta da aranır.
 - Her kaynağı **OpenAlex**, **Crossref** ve **Semantic Scholar**'da arar. DOI varsa DOI'yi çözer, yoksa künyeyle arar.
+- Kitapları **Google Books** ve **Open Library**'de arar. ISBN varsa onunla, yoksa başlık ve yazarla arar. Kitap bölümlerinde bölümün yer aldığı kitabı arar. Kitapyurdu'nun açık bir arayüzü olmadığı için onun için arama bağlantısı verir.
 - Başlığı, yazarları ve yılı bulunan kayıtla karşılaştırır. Şunları işaretler:
   - hiçbir veri tabanında bulunamayan kaynaklar (künye hatası ya da uydurma kaynak olasılığı),
   - başka bir yayına ait ya da çözülemeyen DOI'ler,
@@ -39,7 +40,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 
 - **Consensus, Elicit ve scite** ücretli API anahtarı istediği için uygulamaya bağlanmamıştır.
 - **YÖK Tez**'in açık bir sorgu arayüzü yoktur. Uygulama tez başlığını kopyalar ve arama sayfasını açar.
-- **Kitaplar** veri tabanlarında sıkça eksiktir ve içerikleri çoğunlukla açık değildir. Bu yüzden bulunamayan kitaplar ağır sorun sayılmaz, "kitapta bu yok" gibi bir sonuç kesin hüküm olarak verilmez.
+- **Kitaplar** veri tabanlarında sıkça eksiktir ve içerikleri çoğunlukla açık değildir. Google Books anahtarsız kullanımda Google'ın ortak sınırına takılabilir, o zaman kitaplar yalnız Open Library'de aranır. Ayarlar'a ücretsiz bir Books API anahtarı eklenebilir. Bu yüzden bulunamayan kitaplar ağır sorun sayılmaz, "kitapta bu yok" gibi bir sonuç kesin hüküm olarak verilmez.
 - **Türkçe dergiler** uluslararası veri tabanlarında eksik olabilir. Bu yüzden bulunamayan Türkçe kaynaklar "doğrulanamadı" olarak gösterilir ve puanı düşürmez. Bu kaynakları DergiPark ve Google Akademik bağlantılarından kontrol edin.
 - **Kitapların** başka baskısı ya da çevirisi kullanıldığında yıl farkı yalnızca not olarak gösterilir.
 - **OpenAlex** anahtarsız kullanımda günde yaklaşık yüz başlık aramasına izin verir (DOI sorguları bu sınıra girmez). Ayarlar'a ücretsiz bir anahtar eklenebilir. Crossref ve Semantic Scholar anahtarsız çalışır, Semantic Scholar yoğun saatlerde yavaş yanıt verebilir.
@@ -73,7 +74,7 @@ Aracı yalnız `dergipark.org.tr` adreslerini getirir, başka siteleri getirmez.
 
 ## Gizlilik
 
-Üyelik, çerez, reklam ya da izleme yoktur. PDF dosyası cihazda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar ve gerekirse ORCID'e gönderilir. Ayarlar yalnız kullanılan cihazın tarayıcısında saklanır.
+Üyelik, çerez, reklam ya da izleme yoktur. PDF dosyası cihazda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız kullanılan cihazın tarayıcısında saklanır.
 
 ## Geliştirme
 
@@ -97,7 +98,8 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 |---|---|
 | `index.html`, `css/app.css`, `js/app.js` | Arayüz |
 | `js/refparse.js` | Kaynakçayı kaynaklara ayırma, künye alanlarını çıkarma |
-| `js/lookup.js` | OpenAlex, Crossref, Semantic Scholar ve ORCID sorguları, karşılaştırma |
+| `js/lookup.js` | OpenAlex, Crossref, Semantic Scholar, DataCite, Google Books, Open Library ve ORCID sorguları, karşılaştırma |
+| `js/apps.js` | Altbilgideki "Diğer uygulamalar" listesi. Liste boşken bölüm görünmez |
 | `js/score.js` | 1-5 puanlama |
 | `js/dergipark.js` | DergiPark sayfasını okuma |
 | `js/pdftext.js`, `js/viewer.js` | PDF metni ve okuyucu |
@@ -107,4 +109,4 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `proxy/worker.js` | İsteğe bağlı DergiPark aracısı |
 | `vendor/pdfjs/` | Mozilla pdf.js 4.10.38 (Apache 2.0 lisansı) |
 
-Veri kaynakları: [OpenAlex](https://openalex.org) (CC0), [Crossref REST API](https://api.crossref.org), [Semantic Scholar API](https://www.semanticscholar.org/product/api), [ORCID Public API](https://pub.orcid.org).
+Veri kaynakları: [OpenAlex](https://openalex.org) (CC0), [Crossref REST API](https://api.crossref.org), [Semantic Scholar API](https://www.semanticscholar.org/product/api), [ORCID Public API](https://pub.orcid.org), [Google Books API](https://developers.google.com/books), [Open Library](https://openlibrary.org/developers/api).
