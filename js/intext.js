@@ -24,7 +24,7 @@ export function extractCitations(body) {
 
   // Anlatı biçimi: Bourdieu (1986), Arık ve Akboğa (2017: 12), Smith vd. (2019)
   const narrRe = new RegExp(
-    `(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri)))?(?:['’]\\p{L}+)?\\s*\\((${YEAR}(?:\\s*[,/]\\s*${YEAR})*)(?:\\s*[:,]\\s*[^)]{0,30})?\\)`,
+    `(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark(?:\\.|adaşları)|ve diğerleri)))?(?:['’]\\p{L}+)?\\s*\\((${YEAR}(?:\\s*[,/]\\s*${YEAR})*)(?:\\s*[:,]\\s*[^)]{0,30})?\\)`,
     'gu',
   );
   while ((m = narrRe.exec(text))) {
@@ -45,7 +45,7 @@ function isStopName(s) {
 
 function parseCitationSegment(seg) {
   const s = seg.trim().replace(/^(bkz\.|akt\.|aktaran|see|cf\.|e\.g\.,?|örn\.,?|ayrıca bkz\.)\s*/i, '');
-  const m = s.match(new RegExp(`^(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri)))?\\s*,?\\s*((?:${YEAR})(?:\\s*[,/]\\s*${YEAR})*)`, 'u'));
+  const m = s.match(new RegExp(`^(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark(?:\\.|adaşları)|ve diğerleri)))?\\s*,?\\s*((?:${YEAR})(?:\\s*[,/]\\s*${YEAR})*)`, 'u'));
   if (!m) return null;
   const surname = m[1];
   if (isStopName(surname)) return null;

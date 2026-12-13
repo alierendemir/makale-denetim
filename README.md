@@ -23,13 +23,15 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - Tezler için YÖK Ulusal Tez Merkezi, her kaynak için Google Akademik ve DergiPark arama bağlantısı verir.
 - Bulunan kayıtlarda yazarların ORCID bağlantılarını gösterir. DergiPark sayfasındaki ORCID'lerin kime ait olduğunu ORCID'in açık arayüzünden kontrol eder.
 - Makaleye **1 ile 5 arasında puan** verir. 5 kayda değer sorun olmadığını, 1 ağır sorunları gösterir.
-- Raporu kopyalama, indirme ve yazdırma (PDF olarak kaydetme) seçenekleri vardır.
+- Raporu paylaşma, kopyalama, PDF ya da metin olarak indirme ve yazdırma seçenekleri vardır.
 
-### 2. aşama: PDF incelemesi
+### 2. aşama: PDF ya da Word incelemesi
 
 - Sade bir PDF okuyucu: sayfa geçişi, yakınlaştırma, genişliğe sığdırma, metin seçme ve metinde arama.
 - PDF cihazdan dışarı gönderilmez, metin tarayıcıda çıkarılır.
 - **Türkçe öz ile İngilizce özeti** karşılaştırır: sayılar (örneklem büyüklüğü, yüzdeler, yıllar), yöntem terimleri, kısaltmalar, uzunluk ve anahtar kelime sayısı.
+- **Word (.docx) dosyası** okur: gövde metni, dipnotlar ve sonnotlar ayrı ayrı çıkarılır ve PDF ile aynı çözümlemeden geçer.
+- **Raporu PDF olarak indirir**: rapor dış kitaplık kullanmadan, Türkçe harfleriyle cihazda oluşturulur.
 - **Kaynakça istatistikleri** çıkarır: son beş ve son on yılın payı, ortanca yıl, kendine atıf, Türkçe ve yabancı dil dağılımı, kaynak türleri.
 - **Biçim denetimi** yapar: kaynakçanın APA 7 ya da İSNAD 2 biçiminde olup olmadığını, iki biçimin karışıp karışmadığını, eksik cilt, sayı, sayfa ve DOI bilgisini gösterir, bulunan kayda göre düzeltilmiş künye önerir.
 - **Atıf yapılan dergileri** ISSN ile TR Dizin ve DOAJ kayıtlarında arar. TR Dizin'de derginin dizinlendiği ve reddedildiği yılları, atıf yapılan yılın kapsama girip girmediğini gösterir. Kayda ulaşılamazsa "doğrulanamadı" yazar ve arama bağlantısı verir. Tarayıcı bu sitelere doğrudan ulaşamazsa ayarlardaki aracı (proxy/worker.js) kullanılır.
@@ -111,6 +113,8 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `js/intext.js` | Metin içi atıf eşleştirmesi |
 | `js/journals.js` | TR Dizin ve DOAJ dergi kayıtları |
 | `js/stats.js` | Kaynakça istatistikleri |
+| `js/docx.js` | Word (.docx) dosyasından metin ve dipnot çıkarma |
+| `js/pdfwrite.js` | Raporun PDF dosyası olarak yazılması |
 | `js/format.js` | APA 7 ve İSNAD 2 biçim denetimi, düzeltilmiş künye önerisi |
 | `js/abstracts.js` | Öz ve özet karşılaştırması |
 | `js/prompt.js` | Yapay zekâ istemi |

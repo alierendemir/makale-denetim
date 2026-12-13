@@ -90,12 +90,14 @@ function between(text, startRe, endRe, maxLen = 4000) {
 }
 
 /** Makalenin bölümlerini bulur. */
-export function findSections(text) {
-  const t = dehyphenate(text);
+export function findSections(text, { paragraphs = false } = {}) {
+  const t = paragraphs ? text : dehyphenate(text);
+  // PDF'te anahtar kelimeler bir sonraki satıra taşabilir, Word paragraflarında taşmaz.
+  const more = paragraphs ? '' : '(\\n[^\\n]{0,80})?';
   const abstractTr = between(t, /(^|\n)\s*(ÖZ|Öz|ÖZET|Özet)\s*[:.]?\s*(\n|\s)/, /\n\s*(Anahtar (Kelimeler|Sözcükler)|ANAHTAR (KELİMELER|SÖZCÜKLER))/);
   const abstractEn = between(t, /(^|\n)\s*(ABSTRACT|Abstract)\s*[:.]?\s*(\n|\s)/, /\n\s*(Key ?words|KEY ?WORDS|Keywords|KEYWORDS)/);
-  const kwTr = (t.match(/(Anahtar (Kelimeler|Sözcükler)|ANAHTAR (KELİMELER|SÖZCÜKLER))\s*:?\s*([^\n]+(\n[^\n]{0,80})?)/) || [])[4] || '';
-  const kwEn = (t.match(/(Key ?words|KEY ?WORDS)\s*:?\s*([^\n]+(\n[^\n]{0,80})?)/) || [])[2] || '';
+  const kwTr = (t.match(new RegExp(`(Anahtar (Kelimeler|Sözcükler)|ANAHTAR (KELİMELER|SÖZCÜKLER))\\s*:?\\s*([^\\n]+${more})`)) || [])[4] || '';
+  const kwEn = (t.match(new RegExp(`(Key ?words|KEY ?WORDS)\\s*:?\\s*([^\\n]+${more})`)) || [])[2] || '';
   const bibliography = findBibliographySection(t) || '';
   let body = t;
   const bibHead = t.search(/\n\s*(KAYNAKÇA|Kaynakça|KAYNAKLAR|Kaynaklar|REFERENCES|References|BIBLIOGRAPHY|Bibliography|Yararlanılan Kaynaklar)\s*:?\s*\n(?![\s\S]*\n\s*(KAYNAKÇA|Kaynakça|KAYNAKLAR|Kaynaklar|REFERENCES|References)\s*:?\s*\n)/);

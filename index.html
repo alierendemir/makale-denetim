@@ -28,7 +28,7 @@
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="refs" aria-selected="true">1. Kaynakça</button>
-    <button role="tab" data-tab="pdf">2. PDF</button>
+    <button role="tab" data-tab="pdf">2. Dosya</button>
     <button role="tab" data-tab="ai">Yapay zekâ</button>
     <button role="tab" data-tab="settings">Ayarlar</button>
   </nav>
@@ -71,8 +71,9 @@
           <div class="row wrap">
             <button id="shareReport" class="primary">Raporu paylaş</button>
             <button id="copyReport" class="secondary">Raporu kopyala</button>
-            <button id="downloadReport" class="secondary">Raporu indir</button>
-            <button id="printReport" class="ghost">Yazdır / PDF</button>
+            <button id="pdfReport" class="secondary">PDF olarak indir</button>
+            <button id="downloadReport" class="secondary">Metin olarak indir</button>
+            <button id="printReport" class="ghost">Yazdır</button>
           </div>
         </div>
         <div id="statsCard" class="card" hidden></div>
@@ -83,10 +84,10 @@
     <!-- 2. AŞAMA -->
     <section id="tab-pdf" class="tab">
       <div class="card">
-        <h2>PDF incelemesi</h2>
-        <p class="muted">Makalenin PDF'ini seçin. Dosya cihazınızdan dışarı gönderilmez, okuma ve çözümleme tarayıcınızda yapılır. Yalnız kaynakların künyeleri veri tabanlarında aranır.</p>
+        <h2>PDF ya da Word incelemesi</h2>
+        <p class="muted">Makalenin PDF'ini ya da Word (.docx) dosyasını seçin. Dosya cihazınızdan dışarı gönderilmez, okuma ve çözümleme tarayıcınızda yapılır. Yalnız kaynakların künyeleri veri tabanlarında aranır.</p>
         <div class="row wrap">
-          <label class="filebtn primary">PDF seç<input id="pdfFile" type="file" accept="application/pdf,.pdf" hidden /></label>
+          <label class="filebtn primary">PDF ya da Word seç<input id="pdfFile" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden /></label>
           <button id="pdfFromDp" class="secondary" hidden>DergiPark PDF'ini aç</button>
           <span id="pdfName" class="muted small"></span>
         </div>
@@ -115,7 +116,7 @@
           <h3>Çözümleme</h3>
           <div id="pdfAnalysis"></div>
           <div class="row wrap">
-            <button id="pdfCheckRefs" class="primary">PDF kaynakçasını tara</button>
+            <button id="pdfCheckRefs" class="primary">Dosyadaki kaynakçayı tara</button>
             <button id="pdfToAi" class="secondary">Yapay zekâ metnine geç</button>
           </div>
         </div>
@@ -141,7 +142,7 @@
           <a id="openClaude" class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Claude'u aç</a>
         </div>
         <p id="promptMsg" class="msg" hidden></p>
-        <textarea id="promptOut" rows="12" readonly placeholder="Önce PDF yükleyin ya da kaynakça taraması yapın, sonra istemi oluşturun."></textarea>
+        <textarea id="promptOut" rows="12" readonly placeholder="Önce PDF ya da Word dosyası yükleyin ya da kaynakça taraması yapın, sonra istemi oluşturun."></textarea>
       </div>
     </section>
 
@@ -173,10 +174,12 @@
           <li><b>Biçim denetimi:</b> Kaynakçanın APA 7 mi İSNAD 2 mi yazıldığı belirlenir ve iki biçim karışmışsa hangi künyelerin ayrıldığı gösterilir. Eksik cilt, sayı, sayfa ya da DOI, "doi:" yazımı, APA'da açık yazılmış adlar ve İSNAD'da tırnaksız makale başlıkları bilgi notu olarak verilir, puanı etkilemez. Bulunan kayda göre düzeltilmiş künye önerisi Ayrıntılar bölümünde kopyalanabilir. Yayın yeri gibi kayıtta olmayan bilgileri kendiniz tamamlayın.</li>
           <li><b>Kaynakça istatistikleri:</b> Son beş ve son on yılın payı, yirmi yıldan eski kaynaklar, ortanca yayın yılı, Türkçe ve yabancı dildeki kaynakların dağılımı ve kaynak türleri gösterilir. Makalenin yılı biliniyorsa hesap o yıla göre, bilinmiyorsa bu yıla göre yapılır. Kendine atıf, makale yazarlarının soyadlarıyla eşleşen kaynaklar sayılarak bulunur ve yazarlar DergiPark adresi ya da PDF ile tanındığında hesaplanır.</li>
           <li><b>Dergiler:</b> Bulunan makalelerin dergileri ISSN ile TR Dizin ve DOAJ kayıtlarında aranır. TR Dizin için derginin dizinde yer aldığı ve reddedildiği yıllar, atıf yapılan yılın bu kapsama girip girmediğiyle birlikte gösterilir. Kayda ulaşılamazsa sonuç "doğrulanamadı" olarak verilir ve arama bağlantısı eklenir.</li>
+          <li><b>Word dosyası:</b> .docx belgelerinde gövde metni, dipnotlar ve sonnotlar ayrı ayrı okunur. Dipnotlar Word'deki numaralarıyla eşleştirilir, bulguların yeri sayfa yerine paragraf numarasıyla gösterilir.</li>
+          <li><b>PDF rapor:</b> Denetim raporu "PDF olarak indir" düğmesiyle cihazınızda oluşturulur ve indirilir. Rapor hiçbir sunucuya gönderilmez.</li>
           <li><b>Puan:</b> 5 kayda değer sorun olmadığını, 1 ağır sorunları gösterir. Otomatik bir ön taramadır, hakem değerlendirmesinin yerini tutmaz.</li>
         </ul>
         <h3>Gizlilik</h3>
-        <p class="muted small">Üyelik, çerez ya da izleme yoktur. PDF dosyası cihazınızda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız bu cihazda saklanır.</p>
+        <p class="muted small">Üyelik, çerez ya da izleme yoktur. PDF ve Word dosyaları cihazınızda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız bu cihazda saklanır.</p>
         <p class="muted small" id="version"></p>
       </div>
     </section>

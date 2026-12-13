@@ -264,3 +264,98 @@ Putnam, R. D. (2000). Bowling alone. New York: Simon & Schuster.`);
   assert.equal(s2.self, null);
   assert.match(statsLines(s2).join('\n'), /bu yıl 2026 esas alındı/);
 });
+
+import { readFileSync } from 'node:fs';
+import { deflateRawSync } from 'node:zlib';
+import { docxToText, unzip } from '../js/docx.js';
+import { findSections } from '../js/pdftext.js';
+import { textToPdf, wrapLine, textWidth, codeOf } from '../js/pdfwrite.js';
+
+const fixture = (n) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url));
+
+test('Word dosyasından gövde ve dipnotlar okunur (pandoc ile üretilmiş İSNAD belgesi)', async () => {
+  const d = await docxToText(fixture('isnad-dipnot.docx'));
+  assert.equal(d.noteCount, 4);
+  assert.match(d.footnotes, /^1 Emre Kongar, Toplumsal Değişme Kuramları/);
+  const s = { ...findSections(d.text, { paragraphs: true }), footnotes: d.footnotes };
+  assert.deepEqual(s.keywordsTr, ['toplumsal değişme', 'modernleşme', 'Türkiye']);
+  const refs = parseBibliography(s.bibliography);
+  assert.deepEqual(refs.map((r) => r.authors[0]), ['Kongar', 'Bourdieu', 'Mardin']);
+  const fn = extractFootnotes(`${s.body}\n${s.footnotes}`);
+  const mc = matchCitations([...extractCitations(s.body), ...fn], refs);
+  assert.deepEqual(mc.missing.map((m) => m.surname), ['Giddens']);
+  assert.deepEqual(mc.uncited.map((u) => u.id), [3]);
+});
+
+test('LibreOffice ile kaydedilmiş APA belgesi ve "ve arkadaşları" atfı', async () => {
+  const d = await docxToText(fixture('apa-libreoffice.docx'));
+  const s = findSections(d.text, { paragraphs: true });
+  const refs = parseBibliography(s.bibliography);
+  assert.equal(refs.length, 5);
+  const mc = matchCitations(extractCitations(s.body), refs);
+  assert.deepEqual(mc.missing.map((m) => m.surname), ['Smith']);
+  assert.deepEqual(mc.uncited, []);
+});
+
+test('zip okuyucu sıkıştırılmamış ve sıkıştırılmış girdileri açar, dipnot numarası sıraya göre verilir', async () => {
+  const files = {
+    'word/document.xml': '<w:document><w:body><w:p><w:r><w:t>A &amp; B</w:t></w:r><w:r><w:footnoteReference w:id="7"/></w:r><w:r><w:tab/><w:t xml:space="preserve">C </w:t></w:r><w:del><w:r><w:delText>silindi</w:delText></w:r></w:del></w:p><w:p><w:pPr/><w:r><w:t>İkinci</w:t></w:r><w:r><w:footnoteReference w:id="3"/></w:r></w:p></w:body></w:document>',
+    'word/footnotes.xml': '<w:footnotes><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:id="3"><w:p><w:r><w:t>Ayten, Din, 12.</w:t></w:r></w:p></w:footnote><w:footnote w:id="7"><w:p><w:r><w:t>Mardin, Toplum, 5.</w:t></w:r></w:p></w:footnote></w:footnotes>',
+  };
+  const parts = [];
+  const central = [];
+  let off = 0;
+  Object.entries(files).forEach(([name, xml], i) => {
+    const raw = Buffer.from(xml);
+    const data = i ? deflateRawSync(raw) : raw;
+    const nm = Buffer.from(name);
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(i ? 8 : 0, 8);
+    lh.writeUInt32LE(data.length, 18);
+    lh.writeUInt32LE(raw.length, 22);
+    lh.writeUInt16LE(nm.length, 26);
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0);
+    ch.writeUInt16LE(i ? 8 : 0, 10);
+    ch.writeUInt32LE(data.length, 20);
+    ch.writeUInt32LE(raw.length, 24);
+    ch.writeUInt16LE(nm.length, 28);
+    ch.writeUInt32LE(off, 42);
+    parts.push(lh, nm, data);
+    central.push(ch, nm);
+    off += 30 + nm.length + data.length;
+  });
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(2, 8);
+  end.writeUInt16LE(2, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(off, 16);
+  const zip = Buffer.concat([...parts, cd, end]);
+  assert.equal((await unzip(zip, ['word/document.xml'])).size, 1);
+  const d = await docxToText(zip);
+  assert.deepEqual(d.lines, ['A & B C', 'İkinci']);
+  assert.equal(d.footnotes, '1 Mardin, Toplum, 5.\n2 Ayten, Din, 12.');
+  await assert.rejects(docxToText(Buffer.from('PDF değil')), /Word/);
+});
+
+test('PDF rapor: Türkçe harfler kodlanır, satırlar sayfaya sığar, dosya yapısı geçerlidir', () => {
+  assert.deepEqual([...'ĞİŞğışçÇöÖüÜ–'].map(codeOf), [208, 221, 222, 240, 253, 254, 231, 199, 246, 214, 252, 220, 150]);
+  const long = `[5] CİDDİ SORUN: ${'Wakefield, A. J., Murch, S. H., Anthony, A. '.repeat(4)} https://doi.org/10.1016/S0140-6736(97)11096-0${'x'.repeat(120)}`;
+  const parts = wrapLine(long, 495, 10);
+  assert.ok(parts.length > 2);
+  for (const p of parts) assert.ok(textWidth(p, 10) <= 495, p);
+  assert.ok(parts.slice(1).every((p) => p.startsWith('  ')));
+  const text = `MAKALE DENETİM RAPORU\n${Array.from({ length: 120 }, (_, i) => `   - Satır ${i}: Işık (ölçüm) \\ ğüşiöç`).join('\n')}`;
+  const pdf = Buffer.from(textToPdf(text, { title: 'Rapor', footer: 'Makale Denetim' })).toString('latin1');
+  assert.match(pdf, /^%PDF-1\.4/);
+  assert.match(pdf, /\/Count 3 /);
+  assert.match(pdf, /\/Differences \[208 \/Gbreve/);
+  assert.match(pdf, /\(   - Sat\\375r 0: I\\376\\375k \\\(\\366l\\347\\374m\\\) \\\\ \\360\\374\\376i\\366\\347\) Tj/);
+  const xref = Number(pdf.match(/startxref\n(\d+)/)[1]);
+  assert.equal(pdf.slice(xref, xref + 4), 'xref');
+  const offs = [...pdf.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+  offs.forEach((o, i) => assert.equal(pdf.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
+});

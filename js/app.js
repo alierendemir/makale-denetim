@@ -10,12 +10,14 @@ import { compareAbstracts } from './abstracts.js';
 import { applyFormatChecks, STYLE_NAMES } from './format.js';
 import { bibliographyStats, statsLines } from './stats.js';
 import { collectJournals, lookupJournals, journalLines } from './journals.js';
+import { docxToText, isDocx } from './docx.js';
+import { textToPdf } from './pdfwrite.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.8';
+const VERSION = '1.2.9';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -483,14 +485,17 @@ async function share({ title, text, url }) {
   await copy([text, url].filter(Boolean).join('\n'));
 }
 
-function downloadReport() {
-  const blob = new Blob([reportText()], { type: 'text/plain;charset=utf-8' });
+function saveFile(data, type, ext) {
+  const blob = new Blob([data], { type });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `makale-denetim-raporu-${new Date().toISOString().slice(0, 10)}.txt`;
+  a.download = `makale-denetim-raporu-${new Date().toISOString().slice(0, 10)}.${ext}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
+
+const downloadReport = () => saveFile(reportText(), 'text/plain;charset=utf-8', 'txt');
+const downloadPdfReport = () => saveFile(textToPdf(reportText(), { title: 'Makale Denetim raporu', footer: `Makale Denetim ${VERSION}` }), 'application/pdf', 'pdf');
 
 // ---------- 2. aşama: PDF ----------
 
@@ -509,6 +514,7 @@ async function openPdf(data, name) {
     const lib = await loadPdfjs();
     const pdf = await lib.getDocument({ data: new Uint8Array(data), isEvalSupported: false }).promise;
     state.pdf = pdf;
+    $('#pdfArea .viewer-wrap').hidden = false;
     $('#pdfName').textContent = `${name} · ${pdf.numPages} sayfa`;
     $('#pdfArea').hidden = false;
     if (!state.viewer) {
@@ -537,6 +543,30 @@ async function openPdf(data, name) {
     showMsg(msg, '');
   } catch (e) {
     showMsg(msg, `PDF açılamadı: ${e?.message || e}`, 'bad');
+  }
+}
+
+async function openDocx(data, name) {
+  const msg = $('#pdfMsg');
+  showMsg(msg, 'Word dosyası okunuyor…');
+  try {
+    const d = await docxToText(data);
+    state.pdf = null;
+    state.pdfPages = null;
+    state.pdfJoined = { text: d.text, lines: d.lines, lineIndex: d.lines.map((_, i) => i + 1), unit: 'paragraf' };
+    $('#pdfName').textContent = `${name} · ${d.lines.length} paragraf${d.noteCount ? `, ${d.noteCount} dipnot` : ''}`;
+    $('#pdfArea').hidden = false;
+    $('#pdfArea .viewer-wrap').hidden = true;
+    if (d.text.length < 500) {
+      showMsg(msg, 'Belgede çözümlenecek kadar metin bulunamadı.', 'bad');
+      $('#pdfAnalysis').innerHTML = '';
+      return;
+    }
+    state.pdfSections = { ...findSections(d.text, { paragraphs: true }), footnotes: d.footnotes };
+    analyzePdf();
+    showMsg(msg, 'Word belgesi cihazınızda okundu. Sayfa numarası yerine paragraf numarası gösterilir.', 'ok');
+  } catch (e) {
+    showMsg(msg, `Word dosyası açılamadı: ${e?.message || e}`, 'bad');
   }
 }
 
@@ -574,13 +604,13 @@ function analyzePdf() {
   const numeric = numericCitationCheck(s.body, refs.length);
   const findings = [];
   if (!refs.length) {
-    findings.push({ severity: 'minor', text: 'PDF\'te Kaynakça bölümü bulunamadı.' });
+    findings.push({ severity: 'minor', text: 'Dosyada Kaynakça bölümü bulunamadı.' });
   } else if (numeric && cites.length < 5 && footnotes.length < 3) {
     if (numeric.beyond) findings.push({ severity: 'moderate', text: `Metinde [${numeric.beyond}] numaralı atıf var ama kaynakçada ${refs.length} kaynak bulunuyor.` });
     state.citeSummary.push('Numaralı atıf biçimi kullanılıyor, yazar-yıl eşleştirmesi yapılmadı.');
   } else {
     const mc = matchCitations(cites, refs);
-    const where = (c) => (c.footnote ? `${c.footnote}. dipnot` : `s. ${pageOfOffset(c.offset)}`);
+    const where = (c) => (c.footnote ? `${c.footnote}. dipnot` : state.pdfJoined.unit ? `${pageOfOffset(c.offset)}. ${state.pdfJoined.unit}` : `s. ${pageOfOffset(c.offset)}`);
     for (const m of mc.missing) {
       const ex = m.examples[0];
       const label = m.year ? `${m.surname}, ${m.year}` : m.surname;
@@ -707,6 +737,7 @@ function bind() {
   $('#copyReport').addEventListener('click', () => copy(reportText()));
   $('#shareReport').addEventListener('click', () => share({ title: 'Makale Denetim raporu', text: reportSummary(), url: APP_URL }));
   $('#downloadReport').addEventListener('click', downloadReport);
+  $('#pdfReport').addEventListener('click', downloadPdfReport);
   $('#printReport').addEventListener('click', () => {
     $$('#refList details').forEach((d) => (d.open = true));
     window.print();
@@ -715,14 +746,17 @@ function bind() {
   $('#pdfFile').addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    openPdf(await f.arrayBuffer(), f.name);
+    const buf = await f.arrayBuffer();
+    if (isDocx(f)) openDocx(buf, f.name);
+    else openPdf(buf, f.name);
+    e.target.value = '';
   });
   $('#pdfFromDp').addEventListener('click', () => {
     switchTab('pdf');
     openDpPdf();
   });
   $('#pdfCheckRefs').addEventListener('click', () => {
-    if (!state.pdfRefs?.length) return toast('PDF\'te kaynakça bulunamadı');
+    if (!state.pdfRefs?.length) return toast('Dosyada kaynakça bulunamadı');
     $('#bibInput').value = state.pdfSections.bibliography;
     updateRefCount();
     analyzePdf();
