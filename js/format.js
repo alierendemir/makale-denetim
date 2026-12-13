@@ -67,7 +67,9 @@ export function formatNotes(ref, match, style) {
   }
   if (style === 'apa' && own === 'apa') {
     const authorPart = raw.slice(0, raw.indexOf('('));
-    if (/,\s*[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}/.test(authorPart)) {
+    // Yalnız ilk yazar ve "&" sonrasındaki yazar bakılır: diğer virgüllerden sonra bir sonraki yazarın soyadı gelir.
+    const given = /^[^,]+,\s*[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}/.test(authorPart.trim()) || /&\s*[^,&]+,\s*[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}/.test(authorPart);
+    if (given) {
       notes.push('APA 7\'de yazarların adları baş harfle yazılır (Soyad, A. B.). Künyede adlar açık yazılmış.');
     }
   }

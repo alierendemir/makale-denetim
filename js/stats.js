@@ -70,7 +70,7 @@ export function statsLines(s) {
     lines.push(`Yayın yılları ${s.min}–${s.max} arasında, ortanca yıl ${s.median}.`);
   }
   if (s.noYear) lines.push(`Yılı okunamayan kaynak: ${s.noYear}.`);
-  if (s.self === null) lines.push('Kendine atıf: makalenin yazarları bilinmediği için hesaplanmadı. DergiPark adresi ya da PDF ile tarandığında hesaplanır.');
+  if (s.self === null) lines.push('Kendine atıf: makalenin yazarları bilinmediği için hesaplanmadı. DergiPark adresi, PDF ya da Word dosyasıyla tarandığında hesaplanır.');
   else lines.push(s.self.length ? `Kendine atıf: ${s.self.length} kaynak (${pct(s.self.length, s.total)}), kaynak no ${s.self.join(', ')}. Soyadı eşleşmesine dayanır, aynı soyadlı başka yazarlar da sayılmış olabilir.` : 'Kendine atıf: makale yazarlarının soyadlarıyla eşleşen kaynak bulunmadı.');
   lines.push(`Dil: ${s.turkish} Türkçe (${pct(s.turkish, s.total)}), ${s.foreign} yabancı dilde (${pct(s.foreign, s.total)}). Başlık ve yayın yerindeki sözcüklere göre kestirilir.`);
   const t = Object.entries(s.types).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${TYPE_NAMES[k] || k}`);

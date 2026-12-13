@@ -1,6 +1,6 @@
 // Uygulama dosyalarını önbelleğe alır, böylece uygulama bağlantı zayıfken de açılır.
 // Veri tabanı sorguları önbelleğe alınmaz, her zaman güncel sonuç istenir.
-const CACHE = 'makale-denetim-v1.2.9';
+const CACHE = 'makale-denetim-v1.2.10';
 const ASSETS = [
   './',
   'index.html',

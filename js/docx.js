@@ -5,6 +5,7 @@ const u16 = (b, o) => b[o] | (b[o + 1] << 8);
 const u32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 
 async function inflateRaw(data) {
+  if (typeof DecompressionStream === 'undefined') throw new Error('Bu tarayıcı Word dosyasını açamıyor. Tarayıcıyı güncelleyin ya da belgeyi PDF olarak kaydedip yükleyin.');
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

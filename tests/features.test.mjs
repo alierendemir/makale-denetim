@@ -359,3 +359,12 @@ test('PDF rapor: Türkçe harfler kodlanır, satırlar sayfaya sığar, dosya ya
   const offs = [...pdf.slice(xref).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
   offs.forEach((o, i) => assert.equal(pdf.slice(o, o + `${i + 1} 0 obj`.length), `${i + 1} 0 obj`));
 });
+
+test('APA ad denetimi yalnız gerçekten açık yazılmış adları yakalar', () => {
+  const wake = parseReference('Wakefield, A. J., Murch, S. H., Anthony, A., Linnell, J., Casson, D. M., Malik, M., ... Walker-Smith, J. A. (1998). Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children. The Lancet, 351(9103), 637-641.', 1);
+  assert.ok(!formatNotes(wake, null, 'apa').some((n) => /açık yazılmış/.test(n)));
+  const full = parseReference('Bourdieu, Pierre (1983). The field of cultural production. Poetics, 12(4-5), 311-356.', 2);
+  assert.ok(formatNotes(full, null, 'apa').some((n) => /açık yazılmış/.test(n)));
+  const second = parseReference('Demir, A. E., & Yılmaz, Kemal (2021). Bir deneme. Sosyoloji Dergisi, 3(2), 1-10.', 3);
+  assert.ok(formatNotes(second, null, 'apa').some((n) => /açık yazılmış/.test(n)));
+});

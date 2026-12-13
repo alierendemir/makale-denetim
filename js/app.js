@@ -17,7 +17,7 @@ import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.9';
+const VERSION = '1.2.10';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -338,7 +338,7 @@ function renderJournals() {
   if (!list.length) return;
   const done = list.filter((j) => j.tr || j.doaj).length;
   card.innerHTML = `<h3>Atıf yapılan dergiler</h3>
-    <p class="muted small">${list.length} dergi${done < Math.min(list.length, 25) ? `, ${done} tanesi sorgulandı…` : ''}. TR Dizin ve DOAJ kayıtları ISSN ile eşleştirilir.</p>
+    <p class="muted small">${list.length} dergi${done < Math.min(list.length, 25) ? `, ${done} tanesi sorgulandı` : ''}. TR Dizin ve DOAJ kayıtları ISSN ile eşleştirilir.</p>
     <ul class="journals">${list.slice(0, 25).map((j) => {
       const lines = j.tr || j.doaj ? journalLines(j) : ['Sorgulanıyor…'];
       const links = [j.tr?.url && { label: j.tr.status === 'yes' ? 'TR Dizin kaydı' : 'TR Dizin\'de ara', url: j.tr.url }, j.doaj?.url && { label: j.doaj.status === 'yes' ? 'DOAJ kaydı' : 'DOAJ\'da ara', url: j.doaj.url }].filter(Boolean);

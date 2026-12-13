@@ -133,7 +133,7 @@ export function journalLines(j) {
   } else if (tr?.status === 'no') {
     out.push('TR Dizin: kayıt bulunamadı.');
   } else if (tr) {
-    out.push('TR Dizin: doğrulanamadı (kayda ulaşılamadı).');
+    out.push(proxy.url ? 'TR Dizin: doğrulanamadı (kayda ulaşılamadı).' : 'TR Dizin: doğrulanamadı. TR Dizin tarayıcıdan doğrudan sorgulanmaya izin vermiyor. "TR Dizin\'de ara" bağlantısından bakabilir ya da Ayarlar\'da ara sunucu adresi tanımlayabilirsiniz.');
   }
   const d = j.doaj;
   if (d?.status === 'yes') out.push('DOAJ: kayıtlı.');
