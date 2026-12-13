@@ -239,3 +239,28 @@ test('dergiler toplanır, ulaşılamayan kayıt doğrulanamadı olarak gösteril
   assert.equal(list[1].tr.status, 'yes');
   assert.ok(journalLines(list[1])[0].includes('Atıf yapılan yıllar kapsamda'));
 });
+
+import { bibliographyStats, statsLines, surnames } from '../js/stats.js';
+
+test('kaynakça istatistikleri', () => {
+  const refs = parseBibliography(`Bourdieu, P. (1983). The field of cultural production. Poetics, 12(4-5), 311-356.
+Kongar, Emre. Toplumsal Değişme Kuramları ve Türkiye Gerçeği. İstanbul: Remzi Kitabevi, 1999.
+Demir, A. E., & Yılmaz, K. (2021). Gençlik ve aidiyet üzerine bir deneme. Sosyoloji Dergisi, 3(2), 1-10.
+Demir, A. E. (2023). Dijital kuşaklar. Ankara: Siyasal Kitabevi.
+Putnam, R. D. (2000). Bowling alone. New York: Simon & Schuster.`);
+  assert.deepEqual(surnames('Ali Eren Demir, Kemal Yılmaz'), ['demir', 'yılmaz']);
+  const s = bibliographyStats(refs, { articleYear: 2024, articleAuthors: 'Ali Eren Demir' });
+  assert.equal(s.recent, 2);
+  assert.equal(s.decade, 2);
+  assert.equal(s.old, 3);
+  assert.equal(s.median, 2000);
+  assert.deepEqual(s.self, [3, 4]);
+  assert.equal(s.turkish, 3);
+  assert.equal(s.types.book, 3);
+  const lines = statsLines(s);
+  assert.match(lines[0], /Son beş yıl \(2020–2024, makalenin yılı 2024 esas alındı\): 2 kaynak, yılı belli kaynakların %40 kadarı/);
+  assert.match(lines.join('\n'), /Kendine atıf: 2 kaynak \(%40\), kaynak no 3, 4/);
+  const s2 = bibliographyStats(refs, { now: 2026 });
+  assert.equal(s2.self, null);
+  assert.match(statsLines(s2).join('\n'), /bu yıl 2026 esas alındı/);
+});

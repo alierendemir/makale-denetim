@@ -8,13 +8,14 @@ import { extractPages, joinPages, findSections } from './pdftext.js';
 import { extractCitations, extractFootnotes, matchCitations, numericCitationCheck } from './intext.js';
 import { compareAbstracts } from './abstracts.js';
 import { applyFormatChecks, STYLE_NAMES } from './format.js';
+import { bibliographyStats, statsLines } from './stats.js';
 import { collectJournals, lookupJournals, journalLines } from './journals.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.7';
+const VERSION = '1.2.8';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -254,6 +255,8 @@ async function runCheck(refs, { fromPdf = false } = {}) {
   state.styleInfo = null;
   state.runId = (state.runId || 0) + 1;
   renderJournals();
+  state.stats = bibliographyStats(refs, { articleYear: state.article?.year, articleAuthors: state.article?.authors });
+  renderStats();
   state.dupes = findDuplicates(refs);
   const results = await pool(refs, 3, (ref) => checkReference(ref), (res, i) => {
     if (res && res.error) res = { ref: refs[i], status: 'unverified', issues: [{ severity: 'minor', code: 'err', text: `Denetlenemedi: ${res.error}` }], errors: [res.error] };
@@ -316,6 +319,14 @@ function renderResults() {
   $('#refList').innerHTML = shown.length
     ? shown.map(renderRef).join('')
     : `<p class="muted">${pending ? 'Sonuçlar geldikçe burada görünecek.' : 'Bu filtrede kaynak yok.'}</p>`;
+}
+
+function renderStats() {
+  const card = $('#statsCard');
+  const lines = statsLines(state.stats);
+  card.hidden = !lines.length;
+  if (!lines.length) return;
+  card.innerHTML = `<h3>Kaynakça istatistikleri</h3><ul class="stats">${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>`;
 }
 
 function renderJournals() {
@@ -394,6 +405,12 @@ function reportText() {
     for (const i of r.issues) lines.push(`   - ${i.text}`);
     if (r.match) lines.push(`   Bulunan kayıt: ${r.match.authors.slice(0, 4).join(', ')} (${r.match.year || '?'}). ${r.match.title}.${r.match.doi ? ` DOI: ${r.match.doi}` : ''}`);
     if (r.suggestion) lines.push(`   Önerilen künye (${STYLE_NAMES[r.suggestion.style]}): ${r.suggestion.text}`);
+  }
+  const st = statsLines(state.stats);
+  if (st.length) {
+    lines.push('');
+    lines.push('KAYNAKÇA İSTATİSTİKLERİ');
+    st.forEach((l) => lines.push(`   - ${l}`));
   }
   if (state.journals?.some((j) => j.tr || j.doaj)) {
     lines.push('');
