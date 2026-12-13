@@ -8,12 +8,13 @@ import { extractPages, joinPages, findSections } from './pdftext.js';
 import { extractCitations, extractFootnotes, matchCitations, numericCitationCheck } from './intext.js';
 import { compareAbstracts } from './abstracts.js';
 import { applyFormatChecks, STYLE_NAMES } from './format.js';
+import { collectJournals, lookupJournals, journalLines } from './journals.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.6';
+const VERSION = '1.2.7';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -249,6 +250,10 @@ async function runCheck(refs, { fromPdf = false } = {}) {
   if (fromPdf) switchTab('refs');
   $('#results').hidden = false;
   state.results = new Array(refs.length);
+  state.journals = [];
+  state.styleInfo = null;
+  state.runId = (state.runId || 0) + 1;
+  renderJournals();
   state.dupes = findDuplicates(refs);
   const results = await pool(refs, 3, (ref) => checkReference(ref), (res, i) => {
     if (res && res.error) res = { ref: refs[i], status: 'unverified', issues: [{ severity: 'minor', code: 'err', text: `Denetlenemedi: ${res.error}` }], errors: [res.error] };
@@ -266,6 +271,10 @@ async function runCheck(refs, { fromPdf = false } = {}) {
     }
   }
   state.styleInfo = applyFormatChecks(state.results.filter(Boolean));
+  state.journals = collectJournals(state.results.filter(Boolean));
+  renderJournals();
+  const runId = (state.runId = (state.runId || 0) + 1);
+  lookupJournals(state.journals, () => runId === state.runId && renderJournals()).then(() => runId === state.runId && renderJournals());
   prog.hidden = true;
   btns.forEach((b) => (b.disabled = false));
   renderResults();
@@ -307,6 +316,23 @@ function renderResults() {
   $('#refList').innerHTML = shown.length
     ? shown.map(renderRef).join('')
     : `<p class="muted">${pending ? 'Sonuçlar geldikçe burada görünecek.' : 'Bu filtrede kaynak yok.'}</p>`;
+}
+
+function renderJournals() {
+  const card = $('#journalsCard');
+  const list = state.journals || [];
+  card.hidden = !list.length;
+  if (!list.length) return;
+  const done = list.filter((j) => j.tr || j.doaj).length;
+  card.innerHTML = `<h3>Atıf yapılan dergiler</h3>
+    <p class="muted small">${list.length} dergi${done < Math.min(list.length, 25) ? `, ${done} tanesi sorgulandı…` : ''}. TR Dizin ve DOAJ kayıtları ISSN ile eşleştirilir.</p>
+    <ul class="journals">${list.slice(0, 25).map((j) => {
+      const lines = j.tr || j.doaj ? journalLines(j) : ['Sorgulanıyor…'];
+      const links = [j.tr?.url && { label: j.tr.status === 'yes' ? 'TR Dizin kaydı' : 'TR Dizin\'de ara', url: j.tr.url }, j.doaj?.url && { label: j.doaj.status === 'yes' ? 'DOAJ kaydı' : 'DOAJ\'da ara', url: j.doaj.url }].filter(Boolean);
+      return `<li><b>${h(j.name || j.issns[0])}</b> <span class="muted small">ISSN ${h(j.issns.join(', '))} · kaynak ${h(j.refs.join(', '))}</span>
+        <ul>${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>
+        ${links.length ? `<div class="links">${links.map((l) => `<a href="${h(l.url)}" target="_blank" rel="noopener">${h(l.label)}</a>`).join('')}</div>` : ''}</li>`;
+    }).join('')}</ul>`;
 }
 
 function styleLine(si) {
@@ -368,6 +394,15 @@ function reportText() {
     for (const i of r.issues) lines.push(`   - ${i.text}`);
     if (r.match) lines.push(`   Bulunan kayıt: ${r.match.authors.slice(0, 4).join(', ')} (${r.match.year || '?'}). ${r.match.title}.${r.match.doi ? ` DOI: ${r.match.doi}` : ''}`);
     if (r.suggestion) lines.push(`   Önerilen künye (${STYLE_NAMES[r.suggestion.style]}): ${r.suggestion.text}`);
+  }
+  if (state.journals?.some((j) => j.tr || j.doaj)) {
+    lines.push('');
+    lines.push('ATIF YAPILAN DERGİLER (TR Dizin ve DOAJ)');
+    for (const j of state.journals) {
+      if (!j.tr && !j.doaj) continue;
+      lines.push(`   ${j.name || j.issns[0]} (ISSN ${j.issns.join(', ')}, kaynak ${j.refs.join(', ')})`);
+      journalLines(j).forEach((l) => lines.push(`     - ${l}`));
+    }
   }
   if (state.abstractReport?.findings?.length) {
     lines.push('');

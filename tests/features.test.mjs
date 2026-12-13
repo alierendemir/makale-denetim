@@ -189,3 +189,53 @@ test('düzeltilmiş künye APA 7 ve İSNAD 2 kalıplarına uyar', () => {
   assert.equal(suggestCitation(book, 'apa').text, 'Bourdieu, P. (1993). The field of cultural production. Columbia University Press.');
   assert.equal(suggestCitation(book, 'isnad').text, 'Bourdieu, Pierre. The field of cultural production. Columbia University Press, 1993.');
 });
+
+// ---- Dergiler: TR Dizin ve DOAJ ----
+import { collectJournals, parseTrDizin, lookupJournals, journalLines } from '../js/journals.js';
+
+// TR Dizin yanıt biçimi: 13 Aralık 2026'da "Toplum ve Bilim" aramasında dönen Eğitim Bilim Toplum kaydı
+// (ISSN 1303-9202, dizinlendiği yıllar 2010-2019, ret yılları 2020-2023 ve 2025), kısaltılmış.
+const EBT = { _source: { id: 726, title: 'Eğitim Bilim Toplum', issn: '1303-9202', eissn: null, isActive: true,
+  journalYear: [2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019].map((year) => ({ year })),
+  rejectYearList: [2020, 2021, 2022, 2023, 2025].map((year) => ({ year })) } };
+const OTHER = { _source: { id: 1, title: 'Başka Dergi', issn: '1111-2222', journalYear: [{ year: 2015 }] } };
+
+test('TR Dizin sonucu ISSN ile süzülür, yıllar okunur', () => {
+  assert.equal(parseTrDizin({ hits: { hits: [OTHER] } }, ['1303-9202']), null);
+  const t = parseTrDizin({ hits: { hits: [OTHER, EBT] } }, ['1303-9202']);
+  assert.equal(t.status, 'yes');
+  assert.equal(t.url, 'https://search.trdizin.gov.tr/tr/dergi/detay/726');
+  assert.deepEqual(t.rejected, [2020, 2021, 2022, 2023, 2025]);
+  const j = { name: 'Eğitim Bilim Toplum', issns: ['1303-9202'], refs: [3], years: [2011, 2021], tr: t, doaj: { status: 'no' } };
+  const lines = journalLines(j);
+  assert.match(lines[0], /2010–2019/);
+  assert.match(lines[0], /2020–2023, 2025/);
+  assert.match(lines[0], /2021 yılı dizin kapsamı dışında/);
+});
+
+test('dergiler toplanır, ulaşılamayan kayıt doğrulanamadı olarak gösterilir', async () => {
+  const results = [
+    { ref: { id: 1, year: 1998 }, issues: [], match: { type: 'journal-article', venue: 'The Lancet', issns: ['0140-6736', '1474-547X'], year: 1998 } },
+    { ref: { id: 2, year: 2001 }, issues: [], match: { type: 'journal-article', venue: 'The Lancet', issns: ['0140-6736'], year: 2001 } },
+    { ref: { id: 3, year: 2014 }, issues: [], match: { type: 'journal-article', venue: 'Eğitim Bilim Toplum', issns: ['1303-9202'], year: 2014 } },
+    { ref: { id: 4 }, issues: [], match: { type: 'book', venue: 'Polity' } },
+  ];
+  const list = collectJournals(results);
+  assert.equal(list.length, 2);
+  assert.deepEqual(list[0].refs, [1, 2]);
+  net.fetchImpl = async (url) => {
+    const u = new URL(url);
+    if (u.host === 'search.trdizin.gov.tr') {
+      if (/Eğitim Bilim Toplum/.test(u.searchParams.get('q'))) return json({ hits: { hits: [EBT] } });
+      return json({ hits: { hits: [] } });
+    }
+    if (u.host === 'doaj.org') throw new TypeError('Failed to fetch');
+    return json({}, 404);
+  };
+  await lookupJournals(list);
+  assert.equal(list[0].tr.status, 'no');
+  assert.equal(list[0].doaj.status, 'unknown');
+  assert.ok(journalLines(list[0]).some((l) => l.includes('doğrulanamadı')));
+  assert.equal(list[1].tr.status, 'yes');
+  assert.ok(journalLines(list[1])[0].includes('Atıf yapılan yıllar kapsamda'));
+});

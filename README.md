@@ -31,6 +31,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - PDF cihazdan dışarı gönderilmez, metin tarayıcıda çıkarılır.
 - **Türkçe öz ile İngilizce özeti** karşılaştırır: sayılar (örneklem büyüklüğü, yüzdeler, yıllar), yöntem terimleri, kısaltmalar, uzunluk ve anahtar kelime sayısı.
 - **Biçim denetimi** yapar: kaynakçanın APA 7 ya da İSNAD 2 biçiminde olup olmadığını, iki biçimin karışıp karışmadığını, eksik cilt, sayı, sayfa ve DOI bilgisini gösterir, bulunan kayda göre düzeltilmiş künye önerir.
+- **Atıf yapılan dergileri** ISSN ile TR Dizin ve DOAJ kayıtlarında arar. TR Dizin'de derginin dizinlendiği ve reddedildiği yılları, atıf yapılan yılın kapsama girip girmediğini gösterir. Kayda ulaşılamazsa "doğrulanamadı" yazar ve arama bağlantısı verir. Tarayıcı bu sitelere doğrudan ulaşamazsa ayarlardaki aracı (proxy/worker.js) kullanılır.
 - **Metin içi atıfları** (Yazar, Yıl) ve **İSNAD dipnotlarını** kaynakçayla eşleştirir: kaynakçada karşılığı olmayan atıfları, yılı tutmayan atıfları, metinde hiç anılmayan kaynakları, yazar adlarının eksik ya da fazla yazıldığı atıfları ve aynı yazarın aynı yıla ait eserlerinde a, b eki eksikliğini sayfa ya da dipnot numarasıyla gösterir.
 - Etik kurul ve çıkar çatışması beyanlarının bulunup bulunmadığına bakar.
 - PDF'teki kaynakçayı 1. aşamadaki veri tabanı taramasından geçirir ve bulguları puana katar.
@@ -107,6 +108,7 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `js/dergipark.js` | DergiPark sayfasını okuma |
 | `js/pdftext.js`, `js/viewer.js` | PDF metni ve okuyucu |
 | `js/intext.js` | Metin içi atıf eşleştirmesi |
+| `js/journals.js` | TR Dizin ve DOAJ dergi kayıtları |
 | `js/format.js` | APA 7 ve İSNAD 2 biçim denetimi, düzeltilmiş künye önerisi |
 | `js/abstracts.js` | Öz ve özet karşılaştırması |
 | `js/prompt.js` | Yapay zekâ istemi |

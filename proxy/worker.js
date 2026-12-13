@@ -1,12 +1,12 @@
 // Makale Denetim için DergiPark aracısı (Cloudflare Worker).
 //
 // Tarayıcılar, başka bir sitenin sayfasını izin başlığı (CORS) olmadan okumaya izin vermez.
-// Bu küçük aracı yalnız dergipark.org.tr adreslerini getirir ve yanıta izin başlığını ekler.
-// Başka hiçbir siteyi getirmez, bu yüzden açık bir vekil sunucu olarak kötüye kullanılamaz.
+// Bu küçük aracı yalnız dergipark.org.tr, TR Dizin arama arayüzü (search.trdizin.gov.tr) ve DOAJ
+// adreslerini getirir ve yanıta izin başlığını ekler. Başka hiçbir siteyi getirmez, bu yüzden açık bir vekil sunucu olarak kötüye kullanılamaz.
 //
 // Kurulum için depodaki README.md dosyasının "DergiPark aracısı" bölümüne bakın.
 
-const ALLOWED_HOSTS = ['dergipark.org.tr'];
+const ALLOWED_HOSTS = ['dergipark.org.tr', 'search.trdizin.gov.tr', 'doaj.org'];
 
 // İsterseniz yalnız kendi uygulama adresinizden gelen istekleri kabul edin.
 // Örnek: const ALLOWED_ORIGINS = ['https://kullaniciadi.github.io'];
@@ -47,7 +47,7 @@ export default {
     } catch {
       return new Response('Geçerli bir url parametresi gerekli', { status: 400, headers });
     }
-    if (!hostAllowed(url)) return new Response('Yalnız dergipark.org.tr adresleri getirilir', { status: 403, headers });
+    if (!hostAllowed(url)) return new Response('Yalnız dergipark.org.tr, search.trdizin.gov.tr ve doaj.org adresleri getirilir', { status: 403, headers });
 
     let res;
     try {
