@@ -7,12 +7,13 @@ import { proxy, isDergiparkUrl, fetchDergiparkHtml, fetchDergiparkPdf, parseDerg
 import { extractPages, joinPages, findSections } from './pdftext.js';
 import { extractCitations, extractFootnotes, matchCitations, numericCitationCheck } from './intext.js';
 import { compareAbstracts } from './abstracts.js';
+import { applyFormatChecks, STYLE_NAMES } from './format.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.5';
+const VERSION = '1.2.6';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -264,6 +265,7 @@ async function runCheck(refs, { fromPdf = false } = {}) {
       if (r.status === 'ok') r.status = 'warn';
     }
   }
+  state.styleInfo = applyFormatChecks(state.results.filter(Boolean));
   prog.hidden = true;
   btns.forEach((b) => (b.disabled = false));
   renderResults();
@@ -296,6 +298,7 @@ function renderResults() {
         ${sc.retracted ? `<span class="badge b-problem">${sc.retracted} geri çekilmiş yayına atıf</span>` : ''}
         ${state.extraFindings.length ? `<span class="badge b-unverified">${state.extraFindings.length} PDF bulgusu dahil</span>` : ''}
       </div>
+      ${!pending && state.styleInfo?.style ? `<p class="small">${styleLine(state.styleInfo)}</p>` : ''}
       <p class="muted small">Bu otomatik bir ön taramadır. "Bulunamadı" sonucu kaynağın uydurma olduğunu kanıtlamaz, Türkçe yayınlar ve kitaplar veri tabanlarında eksik olabilir.</p>
     </div>`;
 
@@ -304,6 +307,13 @@ function renderResults() {
   $('#refList').innerHTML = shown.length
     ? shown.map(renderRef).join('')
     : `<p class="muted">${pending ? 'Sonuçlar geldikçe burada görünecek.' : 'Bu filtrede kaynak yok.'}</p>`;
+}
+
+function styleLine(si) {
+  const parts = Object.entries(si.counts).filter(([, n]) => n).map(([k, n]) => `${STYLE_NAMES[k]}: ${n}`);
+  return si.mixed
+    ? `Kaynakça biçimi karışık (${parts.join(', ')}). ${STYLE_NAMES[si.style]} dışındaki künyeler: ${si.minority.join(', ')}.`
+    : `Kaynakça biçimi: ${STYLE_NAMES[si.style]} (${parts.join(', ')}).`;
 }
 
 function renderRef(r) {
@@ -325,6 +335,7 @@ function renderRef(r) {
         <dt>Kaynak</dt><dd>${h([...new Set(r.sources?.length ? r.sources : [m.source])].join(', '))}</dd>
         <dt>Başlık benzerliği</dt><dd>%${Math.round((r.cmp?.titleSim || 0) * 100)}</dd>` : ''}
         ${m?.orcids?.length ? `<dt>ORCID</dt><dd>${m.orcids.slice(0, 6).map((o) => `<a href="${h(o.orcid.startsWith('http') ? o.orcid : `https://orcid.org/${o.orcid}`)}" target="_blank" rel="noopener">${h(o.name)}</a>`).join(', ')}</dd>` : ''}
+        ${r.suggestion ? `<dt>Önerilen künye (${STYLE_NAMES[r.suggestion.style]})</dt><dd><span class="suggest">${h(r.suggestion.text)}</span> <button type="button" class="link-btn" data-cite="${h(r.suggestion.text)}">Kopyala</button><br><span class="muted small">Bulunan kayıttaki bilgilerle kuruldu. Yayın yeri gibi kayıtta olmayan bilgileri ve başlığın büyük-küçük harf düzenini kendiniz tamamlayın.</span></dd>` : ''}
         ${r.errors?.length ? `<dt>Hatalar</dt><dd>${h(r.errors.join(' · '))}</dd>` : ''}
       </dl>
       <div class="links">
@@ -349,12 +360,14 @@ function reportText() {
   lines.push(`Puan: ${sc.score ?? '-'} / 5 (${sc.label})`);
   lines.push(`Denetlenen kaynak: ${sc.total}. Ciddi: ${sc.counts.problem || 0}, uyarı: ${sc.counts.warn || 0}, doğrulanamadı: ${sc.counts.unverified || 0}, uygun: ${sc.counts.ok || 0}.`);
   lines.push('Not: Bu otomatik bir ön taramadır. Her bulgu makalenin ve kaynağın aslından kontrol edilmelidir.');
+  if (state.styleInfo?.style) lines.push(styleLine(state.styleInfo));
   lines.push('');
   for (const r of results) {
     if (r.status === 'ok') continue;
     lines.push(`[${r.ref.id}] ${STATUS[r.status][0].toLocaleUpperCase('tr')}: ${r.ref.raw}`);
     for (const i of r.issues) lines.push(`   - ${i.text}`);
     if (r.match) lines.push(`   Bulunan kayıt: ${r.match.authors.slice(0, 4).join(', ')} (${r.match.year || '?'}). ${r.match.title}.${r.match.doi ? ` DOI: ${r.match.doi}` : ''}`);
+    if (r.suggestion) lines.push(`   Önerilen künye (${STYLE_NAMES[r.suggestion.style]}): ${r.suggestion.text}`);
   }
   if (state.abstractReport?.findings?.length) {
     lines.push('');
@@ -627,6 +640,12 @@ function bind() {
     renderResults();
   });
   $('#refList').addEventListener('click', (e) => {
+    const ct = e.target.closest('[data-cite]');
+    if (ct) {
+      copy(ct.dataset.cite);
+      toast('Önerilen künye kopyalandı');
+      return;
+    }
     const cp = e.target.closest('[data-copy]');
     if (cp) {
       copy(cp.dataset.copy);

@@ -193,3 +193,7 @@ code { background: var(--unk-bg); padding: 1px 5px; border-radius: 5px; font-siz
 .site-footer h3 { font-size: 0.95rem; margin: 12px 0 6px; }
 .site-footer ul { list-style: none; padding: 0; margin: 0; }
 .site-footer li { margin: 4px 0; }
+
+/* Önerilen künye */
+.suggest { font-family: Georgia, 'Times New Roman', serif; }
+.link-btn { background: none; border: 0; padding: 0 0.2em; color: var(--brand-2); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.9em; }

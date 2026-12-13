@@ -141,3 +141,51 @@ test('yalnız düzeltme almış yayın puanı düşürmez', () => {
   const r = { status: 'ok', issues: [{ severity: 'info', code: 'corrected', text: '' }] };
   assert.equal(scoreArticle(Array(10).fill(r)).score, 5);
 });
+
+// ---- APA 7 ve İSNAD 2 biçim denetimi ----
+import { styleOf, dominantStyle, formatNotes, suggestCitation } from '../js/format.js';
+
+test('künye biçimi tanınır, karışık kaynakça bulunur', () => {
+  const refs = parseBibliography(`Arık, H., & Akboğa, S. (2017). Başlık. Dergi, 3(2), 1-20.
+Smith, J., & Doe, K. (2019). Title. Journal, 1(1), 1-2.
+Bourdieu, P. (1984). Distinction. Harvard University Press.
+Giddens, A. (1991). Modernity and self-identity. Polity.
+İnan, Afet. Piri Reis'in Hayatı ve Eserleri. Ankara: Türk Tarih Kurumu, 2. Basım, 2018.
+Çiftci, Adem. "İslam Ceza Hukukunda Suça Teşebbüsten Vazgeçme". Cumhuriyet İlahiyat Dergisi 19/1 (Haziran 2015), 23-46.`);
+  assert.equal(styleOf(refs[0]), 'apa');
+  assert.equal(styleOf(refs[4]), 'isnad');
+  assert.equal(styleOf(refs[5]), 'isnad');
+  const d = dominantStyle(refs);
+  assert.equal(d.style, 'apa');
+  assert.equal(d.mixed, true);
+  assert.deepEqual(d.minority, [5, 6]);
+});
+
+test('biçim notları: doi:, eksik DOI, açık ad, tırnaksız İSNAD başlığı', () => {
+  const [a] = parseBibliography('Bourdieu, Pierre (1983). The field of cultural production. Poetics, 12(4-5), 311-356. doi:10.1016/0304-422X(83)90012-8');
+  const n = formatNotes(a, { type: 'journal-article', doi: '10.1016/0304-422x(83)90012-8', volume: '12', issue: '4-5', pages: '311-356' }, 'apa');
+  assert.ok(n.some((t) => t.includes('https://doi.org')));
+  assert.ok(n.some((t) => t.includes('baş harfle')));
+  const [b] = parseBibliography('Wakefield, A. J., Murch, S. H., & Anthony, A. (1998). Ileal-lymphoid-nodular hyperplasia. The Lancet.');
+  const nb = formatNotes(b, { type: 'journal-article', doi: '10.1016/s0140-6736(97)11096-0', volume: '351', issue: '9103', pages: '637-641' }, 'apa');
+  assert.ok(nb.some((t) => t.includes('DOI\'si var')));
+  assert.ok(nb.some((t) => t.includes('351(9103)')));
+  assert.ok(nb.some((t) => t.includes('637-641')));
+  const [c] = parseBibliography('Çiftci, Adem. İslam Ceza Hukukunda Suça Teşebbüsten Vazgeçme. Cumhuriyet İlahiyat Dergisi 19/1 (Haziran 2015), 23-46.');
+  assert.ok(formatNotes(c, { type: 'journal-article' }, 'isnad').some((t) => t.includes('tırnak')));
+});
+
+test('düzeltilmiş künye APA 7 ve İSNAD 2 kalıplarına uyar', () => {
+  // Kayıt bilgileri Crossref 10.1016/0304-422X(83)90012-8 ile aynıdır
+  const poetics = { source: 'Crossref', type: 'journal-article', title: 'The field of cultural production, or: The economic world reversed', year: 1983, authorsStruct: [{ given: 'Pierre', family: 'Bourdieu' }], venue: 'Poetics', volume: '12', issue: '4-5', pages: '311-356', doi: '10.1016/0304-422x(83)90012-8' };
+  assert.equal(suggestCitation(poetics, 'apa').text, 'Bourdieu, P. (1983). The field of cultural production, or: The economic world reversed. Poetics, 12(4-5), 311–356. https://doi.org/10.1016/0304-422x(83)90012-8');
+  assert.equal(suggestCitation(poetics, 'isnad').text, 'Bourdieu, Pierre. "The field of cultural production, or: The economic world reversed". Poetics 12/4-5 (1983), 311-356. https://doi.org/10.1016/0304-422x(83)90012-8');
+  const three = { ...poetics, authorsStruct: [{ given: 'Andrew J.', family: 'Wakefield' }, { given: 'Simon H.', family: 'Murch' }, { given: 'Andrew', family: 'Anthony' }] };
+  assert.match(suggestCitation(three, 'apa').text, /^Wakefield, A\. J\., Murch, S\. H\., & Anthony, A\. \(1983\)/);
+  assert.match(suggestCitation(three, 'isnad').text, /^Wakefield, Andrew J\. vd\. "/);
+  const two = { ...poetics, authorsStruct: [{ given: 'Mehmet', family: 'Kalaycı' }, { given: 'Muhammet Emin', family: 'Eren' }] };
+  assert.match(suggestCitation(two, 'isnad').text, /^Kalaycı, Mehmet - Eren, Muhammet Emin\. "/);
+  const book = { source: 'Open Library', type: 'book', title: 'The field of cultural production', year: 1993, authors: ['Pierre Bourdieu'], publishers: ['Columbia University Press'] };
+  assert.equal(suggestCitation(book, 'apa').text, 'Bourdieu, P. (1993). The field of cultural production. Columbia University Press.');
+  assert.equal(suggestCitation(book, 'isnad').text, 'Bourdieu, Pierre. The field of cultural production. Columbia University Press, 1993.');
+});
