@@ -144,6 +144,7 @@ export function parseReference(raw) {
     }
     ref.container = rest.split(/\s\d|[,.(](?:\s|$)/)[0].replace(/^(In|İçinde|içinde)\s*:?\s*/i, '').trim();
     ref.type = detectType(raw, ref);
+    ref.etal = ETAL.test(raw.slice(0, lead + 1));
     return ref;
   }
 
@@ -170,8 +171,11 @@ export function parseReference(raw) {
   }
   ref.container = rest.split(/[,.](?:\s|$)/)[0].replace(/^(In|İçinde|içinde)\s*:?\s*/i, '').trim();
   ref.type = detectType(raw, ref);
+  ref.etal = ETAL.test(authorPart);
   return ref;
 }
+
+const ETAL = /(?:^|[\s,])(vd\.|et al\.?|ve ark\.|ve diğerleri)/i;
 
 /**
  * Künyenin başındaki yazar bölümünün bittiği noktayı (nokta) döndürür, bulamazsa -1.
@@ -227,7 +231,7 @@ const PARTICLE = /^(van|von|de|der|da|di|du|le|la|el|al)$/i;
 /** Yazar kısmından soyadlarını çıkarır. */
 export function parseAuthors(part) {
   let p = String(part).replace(/\(?\s*(ed|eds|haz|der|çev|ed\.?\s*by)\.?\s*\)?\s*[.,]?\s*$/i, '').trim();
-  p = p.replace(/[,.\s]+$/, '');
+  p = p.replace(/[,.\s]+$/, '').replace(/\s*,?\s*(vd|et al|ve ark|ve diğerleri)\.?$/i, '').replace(/[,.\s]+$/, '');
   if (!p) return [];
   // Kurumsal yazar: virgül yok, birkaç kelime
   if (!/,/.test(p) && !/\b(ve|and|&)\b/.test(p) && p.split(/\s+/).length > 3) return [p];

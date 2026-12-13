@@ -24,14 +24,15 @@ export function extractCitations(body) {
 
   // Anlatı biçimi: Bourdieu (1986), Arık ve Akboğa (2017: 12), Smith vd. (2019)
   const narrRe = new RegExp(
-    `(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME}|\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri))?(?:['’]\\p{L}+)?\\s*\\((${YEAR}(?:\\s*[,/]\\s*${YEAR})*)(?:\\s*[:,]\\s*[^)]{0,30})?\\)`,
+    `(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri)))?(?:['’]\\p{L}+)?\\s*\\((${YEAR}(?:\\s*[,/]\\s*${YEAR})*)(?:\\s*[:,]\\s*[^)]{0,30})?\\)`,
     'gu',
   );
   while ((m = narrRe.exec(text))) {
     const surname = m[1].replace(/['’]\p{L}+$/u, '');
     if (isStopName(surname)) continue;
-    for (const y of m[3].split(/\s*[,/]\s*/)) {
-      cites.push({ surname, second: m[2] || null, year: y, raw: m[0], offset: m.index, context: context(text, m.index, m[0].length) });
+    const form = m[4] ? 'etal' : m[3] ? 3 : m[2] ? 2 : 1;
+    for (const y of m[5].split(/\s*[,/]\s*/)) {
+      cites.push({ surname, second: m[2] || null, form, year: y, raw: m[0], offset: m.index, context: context(text, m.index, m[0].length) });
     }
   }
   return dedupe(cites);
@@ -44,12 +45,13 @@ function isStopName(s) {
 
 function parseCitationSegment(seg) {
   const s = seg.trim().replace(/^(bkz\.|akt\.|aktaran|see|cf\.|e\.g\.,?|örn\.,?|ayrıca bkz\.)\s*/i, '');
-  const m = s.match(new RegExp(`^(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME}|\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri))?\\s*,?\\s*((?:${YEAR})(?:\\s*[,/]\\s*${YEAR})*)`, 'u'));
+  const m = s.match(new RegExp(`^(${NAME})(?:\\s+(?:ve|and|&)\\s+(${NAME})|(\\s*,\\s*${NAME}\\s+(?:ve|and|&)\\s+${NAME})|(\\s+(?:vd\\.|et al\\.|ve ark\\.|ve diğerleri)))?\\s*,?\\s*((?:${YEAR})(?:\\s*[,/]\\s*${YEAR})*)`, 'u'));
   if (!m) return null;
   const surname = m[1];
   if (isStopName(surname)) return null;
-  const years = m[3].split(/\s*[,/]\s*/);
-  return { surname, second: m[2] || null, year: years[0], years, raw: seg.trim() };
+  const years = m[5].split(/\s*[,/]\s*/);
+  const form = m[4] ? 'etal' : m[3] ? 3 : m[2] ? 2 : 1;
+  return { surname, second: m[2] || null, form, year: years[0], years, raw: seg.trim() };
 }
 
 function context(text, i, len) {
@@ -64,6 +66,78 @@ function dedupe(cites) {
     seen.add(k);
     return true;
   });
+}
+
+/**
+ * Dipnotlu atıfları (İSNAD, Chicago) bulur.
+ * İlk dipnot: "12 Afet İnan, Piri Reis'in Hayatı ve Eserleri (Ankara: Türk Tarih Kurumu, 2018), 22."
+ * Sonraki dipnot: "13 İnan, Piri Reis'in Hayatı ve Eserleri, 34."
+ */
+export function extractFootnotes(body) {
+  const out = [];
+  const names = `(?:${NAME})(?:\\s+(?:${NAME}|[A-ZÇĞİÖŞÜ]\\.)){0,4}`;
+  const re = new RegExp(`^\\s*(\\d{1,3})[.)]?\\s+(?:(?:bkz|bk|krş|ayrıca bkz|see|cf)\\.?\\s+)?(${names}(?:\\s*[-–]\\s*${names})*(?:\\s+vd\\.)?)\\s*,\\s+(.{4,})$`, 'iu');
+  let offset = 0;
+  for (const line of String(body).split('\n')) {
+    const m = line.match(re);
+    const here = offset;
+    offset += line.length + 1;
+    if (!m) continue;
+    const who = m[2];
+    const rest = m[3].trim();
+    if (/^(a\.\s?g\.\s?[em]|age|agm|a\.\s?y\.|ibid|aynı (yer|eser))/i.test(rest) || /^(ibid|a\.g\.e)/i.test(who)) continue;
+    const ym = rest.match(/\([^()]*?\b(1[5-9]\d\d|20\d\d)\b[^()]*\)/);
+    const quoted = rest.match(/^["“](.+?)["”]/);
+    if (!ym && !quoted && !/,\s*\d{1,4}(?:\s*[-–]\s*\d{1,4})?\.?$/.test(rest)) continue;
+    const authors = who.replace(/\s+vd\.$/, '').split(/\s*[-–]\s*/);
+    const first = authors[0].trim().split(/\s+/);
+    const surname = first[first.length - 1];
+    if (isStopName(surname)) continue;
+    const second = authors[1] ? authors[1].trim().split(/\s+/).pop() : null;
+    out.push({
+      surname,
+      second,
+      form: /vd\.$/.test(who) ? 'etal' : authors.length,
+      year: ym ? ym[1] : null,
+      title: quoted ? quoted[1] : rest.split(/\s*[,(]/)[0],
+      raw: line.trim(),
+      footnote: Number(m[1]),
+      short: !ym && first.length === 1,
+      offset: here,
+      context: line.trim(),
+    });
+  }
+  return out;
+}
+
+/** Kaynakçada aynı yazarın aynı yıla ait birden çok eseri a, b ekiyle ayrılmamışsa bulur. */
+export function sameYearClashes(refs) {
+  const g = new Map();
+  for (const r of refs) {
+    if (!r.authors?.[0] || !r.year) continue;
+    const k = `${fold(r.authors[0])}|${r.year}`;
+    if (!g.has(k)) g.set(k, []);
+    g.get(k).push(r);
+  }
+  return [...g.values()].filter((l) => l.length > 1 && new Set(l.map((r) => r.yearSuffix || '')).size < l.length);
+}
+
+/**
+ * Metindeki yazar sayısı kaynakçadakiyle uyuşuyor mu (APA 7 ve İSNAD: bir ya da iki yazarın hepsi anılır,
+ * üç ve daha fazla yazarda ilk yazar ve "vd." yazılır).
+ */
+function authorFormIssue(c, r) {
+  const n = r.etal ? Math.max(3, r.authors.length) : r.authors.length;
+  if (!n) return null;
+  const key = (x) => fold(x).replace(/[^a-z]/g, '');
+  if (c.form === 2 && c.second && r.authors[1] && key(c.second) !== key(r.authors[1]) && !r.authors.slice(1).some((a) => key(a) === key(c.second))) {
+    return `metinde ikinci yazar ${c.second}, kaynakçada ${r.authors[1]}`;
+  }
+  if (c.form === 'etal' && n <= 2) return `metinde "vd." kullanılmış, kaynakçada ${n === 1 ? 'tek' : 'iki'} yazar var`;
+  if (c.form === 1 && n === 2) return `kaynakçada iki yazar var, metinde yalnız ${c.surname} anılmış`;
+  if (c.form === 1 && n >= 3) return `kaynakçada ${r.etal ? 'üç ya da daha fazla' : n} yazar var, metinde "vd." eklenmemiş`;
+  if ((c.form === 2 || c.form === 3) && n >= 3 && !r.etal) return `kaynakçada ${n} yazar var, üç ve daha fazla yazarda ilk yazar ve "vd." yazılır`;
+  return null;
 }
 
 /**
@@ -83,6 +157,7 @@ export function matchCitations(cites, refs) {
   const cited = new Set();
   const missing = [];
   const yearMismatch = [];
+  const authorForm = [];
   let matched = 0;
   for (const c of cites) {
     const list = bySurname.get(key(c.surname)) || findLoose(bySurname, key(c.surname));
@@ -90,18 +165,29 @@ export function matchCitations(cites, refs) {
       missing.push(c);
       continue;
     }
-    const y = Number(c.year.slice(0, 4));
-    const hit = list.find((r) => r.year === y && (!c.year[4] || !r.yearSuffix || r.yearSuffix === c.year[4]));
+    let hit;
+    if (!c.year) {
+      // Kısa dipnotta yıl yoktur: soyadı ve başlığın başıyla eşleştirilir
+      const t = key(c.title || '').slice(0, 14);
+      hit = list.length === 1 ? list[0] : list.find((r) => t && key(r.title || '').startsWith(t)) || list[0];
+    } else {
+      const y = Number(c.year.slice(0, 4));
+      hit = list.find((r) => r.year === y && (!c.year[4] || !r.yearSuffix || r.yearSuffix === c.year[4]));
+    }
     if (hit) {
       cited.add(hit.id);
       matched++;
+      if (!c.short) {
+        const f = authorFormIssue(c, hit);
+        if (f) authorForm.push({ cite: c, ref: hit, text: f });
+      }
     } else {
       yearMismatch.push({ cite: c, refYears: list.map((r) => r.year).filter(Boolean) });
       list.forEach((r) => cited.add(r.id));
     }
   }
   const uncited = refs.filter((r) => !cited.has(r.id) && r.authors?.length);
-  return { missing: groupCites(missing), uncited, yearMismatch: groupMismatch(yearMismatch), matched, total: cites.length };
+  return { missing: groupCites(missing), uncited, yearMismatch: groupMismatch(yearMismatch), authorForm: groupForm(authorForm), sameYear: sameYearClashes(refs), matched, total: cites.length };
 }
 
 function findLoose(map, k) {
@@ -113,11 +199,21 @@ function findLoose(map, k) {
 function groupCites(list) {
   const g = new Map();
   for (const c of list) {
-    const k = `${fold(c.surname)}|${c.year}`;
-    if (!g.has(k)) g.set(k, { surname: c.surname, year: c.year, count: 0, examples: [] });
+    const k = `${fold(c.surname)}|${c.year || ''}`;
+    if (!g.has(k)) g.set(k, { surname: c.surname, year: c.year, footnote: c.footnote, count: 0, examples: [] });
     const e = g.get(k);
     e.count++;
     if (e.examples.length < 2) e.examples.push(c);
+  }
+  return [...g.values()];
+}
+
+function groupForm(list) {
+  const g = new Map();
+  for (const x of list) {
+    const k = `${x.ref.id}|${x.text}`;
+    if (!g.has(k)) g.set(k, { ...x, count: 0 });
+    g.get(k).count++;
   }
   return [...g.values()];
 }

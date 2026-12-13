@@ -30,7 +30,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - Sade bir PDF okuyucu: sayfa geçişi, yakınlaştırma, genişliğe sığdırma, metin seçme ve metinde arama.
 - PDF cihazdan dışarı gönderilmez, metin tarayıcıda çıkarılır.
 - **Türkçe öz ile İngilizce özeti** karşılaştırır: sayılar (örneklem büyüklüğü, yüzdeler, yıllar), yöntem terimleri, kısaltmalar, uzunluk ve anahtar kelime sayısı.
-- **Metin içi atıfları** (Yazar, Yıl) kaynakçayla eşleştirir: kaynakçada karşılığı olmayan atıfları, yılı tutmayan atıfları ve metinde hiç anılmayan kaynakları sayfa numarasıyla gösterir.
+- **Metin içi atıfları** (Yazar, Yıl) ve **İSNAD dipnotlarını** kaynakçayla eşleştirir: kaynakçada karşılığı olmayan atıfları, yılı tutmayan atıfları, metinde hiç anılmayan kaynakları, yazar adlarının eksik ya da fazla yazıldığı atıfları ve aynı yazarın aynı yıla ait eserlerinde a, b eki eksikliğini sayfa ya da dipnot numarasıyla gösterir.
 - Etik kurul ve çıkar çatışması beyanlarının bulunup bulunmadığına bakar.
 - PDF'teki kaynakçayı 1. aşamadaki veri tabanı taramasından geçirir ve bulguları puana katar.
 

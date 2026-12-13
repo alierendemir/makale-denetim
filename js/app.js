@@ -5,14 +5,14 @@ import { checkReference, searchLinks, settings as lookupSettings, crossrefRefere
 import { scoreArticle, findDuplicates, LABELS } from './score.js';
 import { proxy, isDergiparkUrl, fetchDergiparkHtml, fetchDergiparkPdf, parseDergiparkHtml, guessLang } from './dergipark.js';
 import { extractPages, joinPages, findSections } from './pdftext.js';
-import { extractCitations, matchCitations, numericCitationCheck } from './intext.js';
+import { extractCitations, extractFootnotes, matchCitations, numericCitationCheck } from './intext.js';
 import { compareAbstracts } from './abstracts.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.3';
+const VERSION = '1.2.4';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -504,34 +504,44 @@ function analyzePdf() {
   // Kaynakça ve atıflar
   const refs = parseBibliography(s.bibliography);
   state.pdfRefs = refs;
-  const cites = extractCitations(s.body);
+  const footnotes = extractFootnotes(s.footnotes ? `${s.body}\n${s.footnotes}` : s.body);
+  const cites = [...extractCitations(s.body), ...footnotes];
   const numeric = numericCitationCheck(s.body, refs.length);
   const findings = [];
   if (!refs.length) {
     findings.push({ severity: 'minor', text: 'PDF\'te Kaynakça bölümü bulunamadı.' });
-  } else if (numeric && cites.length < 5) {
+  } else if (numeric && cites.length < 5 && footnotes.length < 3) {
     if (numeric.beyond) findings.push({ severity: 'moderate', text: `Metinde [${numeric.beyond}] numaralı atıf var ama kaynakçada ${refs.length} kaynak bulunuyor.` });
     state.citeSummary.push('Numaralı atıf biçimi kullanılıyor, yazar-yıl eşleştirmesi yapılmadı.');
   } else {
     const mc = matchCitations(cites, refs);
+    const where = (c) => (c.footnote ? `${c.footnote}. dipnot` : `s. ${pageOfOffset(c.offset)}`);
     for (const m of mc.missing) {
       const ex = m.examples[0];
-      findings.push({ severity: 'moderate', text: `Metinde "${m.surname}, ${m.year}" atfı var (${m.count} kez, ilk geçtiği yer s. ${pageOfOffset(ex.offset)}) ama kaynakçada karşılığı yok.`, ctx: `…${ex.context}…` });
+      const label = m.year ? `${m.surname}, ${m.year}` : m.surname;
+      findings.push({ severity: 'moderate', text: `Metinde "${label}" atfı var (${m.count} kez, ilk geçtiği yer ${where(ex)}) ama kaynakçada karşılığı yok.`, ctx: `…${ex.context}…` });
+    }
+    for (const a of mc.authorForm) {
+      findings.push({ severity: 'minor', text: `${a.ref.id}. kaynağa yapılan atıfta yazar adları eksik ya da fazla: ${a.text} (${where(a.cite)}${a.count > 1 ? `, ${a.count} kez` : ''}).`, ctx: a.cite.context ? `…${a.cite.context}…` : '' });
+    }
+    for (const l of mc.sameYear) {
+      findings.push({ severity: 'minor', text: `Kaynakçada ${l[0].authors[0]} adına ${l[0].year} yılına ait ${l.length} eser var (${l.map((r) => `${r.id}. kaynak`).join(', ')}). Metinde ayırt edilebilmeleri için yıllara a, b eki konmalıdır.` });
     }
     for (const y of mc.yearMismatch) {
-      findings.push({ severity: 'moderate', text: `"${y.cite.surname}" metinde ${y.cite.year} yılıyla anılıyor, kaynakçada ${y.refYears.join(', ') || 'yılsız'} olarak geçiyor (s. ${pageOfOffset(y.cite.offset)}).`, ctx: `…${y.cite.context}…` });
+      findings.push({ severity: 'moderate', text: `"${y.cite.surname}" metinde ${y.cite.year} yılıyla anılıyor, kaynakçada ${y.refYears.join(', ') || 'yılsız'} olarak geçiyor (${where(y.cite)}).`, ctx: `…${y.cite.context}…` });
     }
     for (const u of mc.uncited) {
       findings.push({ severity: 'minor', text: `Kaynakçadaki ${u.id}. kaynak (${u.authors[0]}, ${u.year || 't.y.'}) metinde atıf olarak bulunamadı.` });
     }
-    state.citeSummary.push(`${mc.total} metin içi atıf bulundu, ${mc.matched} tanesi kaynakçayla eşleşti.`);
-    if (mc.missing.length) state.citeSummary.push(`Kaynakçada karşılığı olmayan atıf: ${mc.missing.map((m) => `${m.surname} ${m.year}`).join('; ')}`);
+    state.citeSummary.push(`${mc.total} atıf bulundu${footnotes.length ? ` (${footnotes.length} tanesi dipnotta)` : ''}, ${mc.matched} tanesi kaynakçayla eşleşti.`);
+    if (mc.authorForm.length) state.citeSummary.push(`Yazar adı biçimi tutarsız atıf: ${mc.authorForm.length}`);
+    if (mc.missing.length) state.citeSummary.push(`Kaynakçada karşılığı olmayan atıf: ${mc.missing.map((m) => (m.year ? `${m.surname} ${m.year}` : m.surname)).join('; ')}`);
     if (mc.yearMismatch.length) state.citeSummary.push(`Yıl tutarsızlığı: ${mc.yearMismatch.map((y) => `${y.cite.surname} ${y.cite.year}`).join('; ')}`);
     if (mc.uncited.length) state.citeSummary.push(`Metinde atıf yapılmayan kaynak sayısı: ${mc.uncited.length}`);
   }
   state.extraFindings.push(...findings.filter((f) => f.severity !== 'minor'));
   out.push(`<div class="analysis-block"><b>Metin içi atıflar ve kaynakça</b>
-    <p class="muted small">${refs.length} kaynak, ${cites.length} metin içi atıf bulundu. Otomatik eşleştirme yanılabilir, özellikle "aktaran" atıflarında ve kurum adlarında.</p>
+    <p class="muted small">${refs.length} kaynak, ${cites.length - footnotes.length} metin içi atıf${footnotes.length ? ` ve ${footnotes.length} dipnot` : ''} bulundu. Otomatik eşleştirme yanılabilir, özellikle "aktaran" atıflarında ve kurum adlarında.</p>
     ${renderFindings(findings, 'Atıflar ile kaynakça uyumlu görünüyor.')}</div>`);
 
   const missing = [];
