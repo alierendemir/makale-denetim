@@ -49,6 +49,8 @@ export function fromOpenAlex(w) {
     venue: w.primary_location?.source?.display_name || '',
     type: w.type || '',
     retracted: !!w.is_retracted,
+    issns: [...new Set([w.primary_location?.source?.issn_l, ...(w.primary_location?.source?.issn || [])].filter(Boolean))],
+    inDoaj: w.primary_location?.source?.is_in_doaj ?? null,
     url: w.doi || w.id,
     pdfUrl: w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || null,
     landingUrl: w.primary_location?.landing_page_url || null,
@@ -69,7 +71,7 @@ export function fromCrossref(it) {
   return {
     source: 'Crossref',
     id: it.DOI,
-    title: [...(it.title || []), ...(it.subtitle || [])].join(': '),
+    title: [...(it.title || []), ...(it.subtitle || [])].join(': ').replace(/^\s*(RETRACTED|WITHDRAWN)\s*:\s*/i, ''),
     altTitles: [...(it['original-title'] || []), ...(it['short-title'] || []), ...(it.title || []).slice(1)],
     year,
     authors: (it.author || it.editor || []).map((a) => [a.given, a.family].filter(Boolean).join(' ') || a.name).filter(Boolean),
@@ -79,14 +81,78 @@ export function fromCrossref(it) {
     doi: it.DOI || null,
     venue: (it['container-title'] || [])[0] || it.publisher || '',
     type: it.type || '',
-    // Crossref'te geri çekme bilgisi orijinal makalede değil, geri çekme duyurusunda durur.
-    // Bu yüzden geri çekilme bilgisi OpenAlex'ten alınır.
-    retracted: false,
+    // Geri çekme, düzeltme ve kaygı bildirimleri "updated-by" alanında durur. Crossref bu alana
+    // Retraction Watch veri tabanındaki kayıtları da ekler (source: "retraction-watch").
+    updates: crossrefUpdates(it['updated-by']),
+    retracted: crossrefUpdates(it['updated-by']).some((u) => RETRACTION_TYPES.has(u.type)),
+    issns: it.ISSN || [],
+    authorsStruct: (it.author || []).map((a) => ({ given: a.given || '', family: a.family || a.name || '' })),
     url: it.DOI ? `https://doi.org/${it.DOI}` : it.URL,
     volume: it.volume || '',
     issue: it.issue || '',
     pages: it.page || '',
   };
+}
+
+export const RETRACTION_TYPES = new Set(['retraction', 'withdrawal', 'removal', 'partial_retraction']);
+export const CORRECTION_TYPES = new Set(['correction', 'erratum', 'corrigendum', 'addendum', 'clarification']);
+
+function crossrefUpdates(list) {
+  return (list || [])
+    .filter((u) => u && u.type)
+    .map((u) => ({
+      type: String(u.type).toLowerCase(),
+      doi: u.DOI || null,
+      label: u.label || '',
+      source: u.source || '',
+      date: (u.updated?.['date-parts']?.[0] || []).filter(Boolean),
+    }));
+}
+
+const UPDATE_NAMES = {
+  retraction: 'geri çekilmiş',
+  partial_retraction: 'kısmen geri çekilmiş',
+  withdrawal: 'yayından kaldırılmış (withdrawn)',
+  removal: 'yayından kaldırılmış',
+  expression_of_concern: 'hakkında kaygı bildirimi (expression of concern) yayımlanmış',
+  correction: 'düzeltme almış',
+  erratum: 'düzeltme (erratum) almış',
+  corrigendum: 'düzeltme (corrigendum) almış',
+  addendum: 'ek (addendum) almış',
+  clarification: 'açıklama almış',
+};
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+function trDate(parts) {
+  const [y, m, d] = parts || [];
+  if (!y) return '';
+  if (!m) return String(y);
+  return `${d ? `${d} ` : ''}${MONTHS[m - 1]} ${y}`;
+}
+
+/** Crossref "updated-by" kayıtlarından okunur bulgular üretir. */
+export function updateIssues(updates) {
+  const out = [];
+  const seen = new Set();
+  for (const u of updates || []) {
+    const k = `${u.type}|${(u.doi || '').toLowerCase()}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const name = UPDATE_NAMES[u.type] || `güncelleme (${u.type}) almış`;
+    const when = trDate(u.date);
+    const src = u.source === 'retraction-watch' ? 'Retraction Watch verisi, Crossref üzerinden' : 'yayıncının Crossref kaydı';
+    const notice = u.doi ? ` Bildirim: https://doi.org/${u.doi}` : '';
+    const sentence = `Atıf yapılan yayın ${when ? `${when} tarihinde ` : ''}${name} (${src}).${notice}`;
+    if (RETRACTION_TYPES.has(u.type)) {
+      out.push({ severity: 'serious', code: 'retracted', text: `${sentence} Makalede bu durum belirtilmiyorsa atıf sorunludur.`, link: u.doi });
+    } else if (u.type === 'expression_of_concern') {
+      out.push({ severity: 'moderate', code: 'concern', text: `${sentence} Bulguları kullanılırken bu bildirim göz önünde tutulmalıdır.`, link: u.doi });
+    } else if (CORRECTION_TYPES.has(u.type)) {
+      out.push({ severity: 'info', code: 'corrected', text: `${sentence} Atıf yapılan bilgi düzeltilen kısımdaysa düzeltmeye de atıf yapılabilir.`, link: u.doi });
+    }
+  }
+  // Aynı yayında hem geri çekme hem düzeltme varsa önce geri çekme gösterilir
+  return out.sort((a, b) => ['serious', 'moderate', 'info'].indexOf(a.severity) - ['serious', 'moderate', 'info'].indexOf(b.severity));
 }
 
 export function fromS2(p) {
@@ -190,7 +256,9 @@ export async function crossrefByDoi(doi) {
   const r = await getJson(`${CR}/works/${encodeURIComponent(doi)}`);
   if (r.notFound) return { notFound: true };
   if (r.error) return { error: r.error };
-  return { record: fromCrossref(r.data?.message), raw: r.data?.message };
+  const record = fromCrossref(r.data?.message);
+  if (record) record.full = true;
+  return { record, raw: r.data?.message };
 }
 
 export async function dataciteByDoi(doi) {
@@ -501,10 +569,25 @@ export async function checkReference(ref) {
         out.sources.push('OpenAlex');
       }
     }
+    // Geri çekme ve düzeltme bildirimleri ile dergi ISSN'i için Crossref'in tam kaydına bak
+    if (out.match.doi && !out.match.full) {
+      const cr = await crossrefByDoi(out.match.doi);
+      if (cr.record) {
+        out.match = mergeRecords(out.match, [cr.record]);
+        if (!out.sources.includes('Crossref')) out.sources.push('Crossref');
+      }
+    }
     if (ref.type === 'chapter' && out.match.type === 'book' && /Google Books|Open Library/.test(out.match.source)) {
       add('info', 'chapter-book', `Bölümün yer aldığı kitap bulundu: "${out.match.title}". Bölüm başlığı kitap kayıtlarında yer almadığı için ayrıca doğrulanamaz.`);
     }
-    if (out.match.retracted) add('serious', 'retracted', 'Atıf yapılan yayın geri çekilmiş (retracted) olarak kayıtlı. Makalede bu durum belirtilmiyorsa sorunludur.');
+    const ups = updateIssues(out.match.updates);
+    for (const u of ups) {
+      add(u.severity, u.code, u.text);
+      if (u.link) (out.extraLinks ||= []).push({ label: u.code === 'retracted' ? 'Geri çekme bildirimi' : u.code === 'concern' ? 'Kaygı bildirimi' : 'Düzeltme bildirimi', url: `https://doi.org/${u.link}` });
+    }
+    if (out.match.retracted && !ups.some((u) => u.code === 'retracted')) {
+      add('serious', 'retracted', 'Atıf yapılan yayın OpenAlex kaydında geri çekilmiş (retracted) olarak işaretli. Makalede bu durum belirtilmiyorsa atıf sorunludur.');
+    }
   }
 
   // 4) Durum
@@ -597,6 +680,12 @@ function mergeRecords(primary, recs) {
       m.orcids = [...m.orcids, ...r.orcids.filter((o) => !seen.has(o.orcid))];
     }
     m.retracted = m.retracted || r.retracted;
+    if (r.updates?.length) m.updates = [...(m.updates || []), ...r.updates];
+    if (r.issns?.length) m.issns = [...new Set([...(m.issns || []), ...r.issns])];
+    if (m.inDoaj == null && r.inDoaj != null) m.inDoaj = r.inDoaj;
+    if (!m.authorsStruct?.length && r.authorsStruct?.length) m.authorsStruct = r.authorsStruct;
+    for (const f of ['volume', 'issue', 'pages']) if (!m[f] && r[f]) m[f] = r[f];
+    if (r.full && r.source === 'Crossref') m.full = true;
     if (!m.doi && r.doi) m.doi = r.doi;
     if (!m.venue && r.venue) m.venue = r.venue;
     if (r.source === 'OpenAlex') m.openalexId = r.id;

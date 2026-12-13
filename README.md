@@ -18,7 +18,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
   - hiçbir veri tabanında bulunamayan kaynaklar (künye hatası ya da uydurma kaynak olasılığı),
   - başka bir yayına ait ya da çözülemeyen DOI'ler,
   - yanlış yıl, uyuşmayan yazar adları, farklı yazılmış başlıklar,
-  - **geri çekilmiş (retracted)** yayınlara yapılan atıflar,
+  - **geri çekilmiş (retracted)**, kaygı bildirimi almış ve düzeltme almış yayınlara yapılan atıflar (Crossref'teki yayıncı bildirimleri ve Retraction Watch verisi, tarih ve bildirim bağlantısıyla),
   - gelecek yıla tarihlenmiş ve mükerrer kaynaklar.
 - Tezler için YÖK Ulusal Tez Merkezi, her kaynak için Google Akademik ve DergiPark arama bağlantısı verir.
 - Bulunan kayıtlarda yazarların ORCID bağlantılarını gösterir. DergiPark sayfasındaki ORCID'lerin kime ait olduğunu ORCID'in açık arayüzünden kontrol eder.

@@ -64,3 +64,80 @@ test('sayıyla başlayan sıradan satırlar dipnot sayılmaz', () => {
 12 Katılımcıların çoğu kadındır.`);
   assert.equal(fn.length, 0);
 });
+
+// ---- Geri çekme ve düzeltme bildirimleri (Crossref "updated-by") ----
+import { checkReference, updateIssues } from '../js/lookup.js';
+import { scoreArticle } from '../js/score.js';
+import { net } from '../js/util.js';
+
+const json = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+// Yanıt biçimi Crossref'in 10.1016/S0140-6736(97)11096-0 kaydından alındı (13 Aralık 2026). Tarihler sadeleştirildi.
+const WAKEFIELD = {
+  DOI: '10.1016/s0140-6736(97)11096-0',
+  title: ['RETRACTED: Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children'],
+  author: [{ given: 'AJ', family: 'Wakefield' }, { given: 'SH', family: 'Murch' }, { given: 'A', family: 'Anthony' }],
+  issued: { 'date-parts': [[1998, 2]] },
+  'container-title': ['The Lancet'],
+  ISSN: ['0140-6736'],
+  volume: '351', issue: '9103', page: '637-641',
+  type: 'journal-article',
+  'updated-by': [
+    { DOI: '10.1016/s0140-6736(04)15715-2', type: 'correction', label: 'Correction', source: 'publisher', updated: { 'date-parts': [[2004, 3, 6]] } },
+    { DOI: '10.1016/s0140-6736(10)60175-4', type: 'retraction', label: 'Retraction', source: 'retraction-watch', updated: { 'date-parts': [[2010, 2, 6]] } },
+  ],
+};
+let crCalls = [];
+async function crMock(url) {
+  const u = new URL(url);
+  if (u.host === 'api.crossref.org') {
+    crCalls.push(u.pathname);
+    if (u.pathname.startsWith('/works/10.')) return json({ message: WAKEFIELD });
+    const q = (u.searchParams.get('query.bibliographic') || '').toLowerCase();
+    // Arama yanıtında "select" yüzünden updated-by alanı gelmez
+    if (q.includes('ileal')) { const { 'updated-by': _u, ...rest } = WAKEFIELD; return json({ message: { items: [rest] } }); }
+    return json({ message: { items: [] } });
+  }
+  if (u.host === 'api.openalex.org') return json({}, 404);
+  return json({}, 404);
+}
+
+test('updated-by bildirimleri okunur bulgulara dönüşür', () => {
+  const ups = [
+    { type: 'correction', doi: '10.1/c', source: 'publisher', date: [2004, 3, 6] },
+    { type: 'retraction', doi: '10.1/r', source: 'retraction-watch', date: [2010, 2, 6] },
+    { type: 'retraction', doi: '10.1/r', source: 'retraction-watch', date: [2010, 2, 6] },
+  ];
+  const out = updateIssues(ups);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].code, 'retracted');
+  assert.match(out[0].text, /6 Şubat 2010/);
+  assert.match(out[0].text, /Retraction Watch/);
+  assert.equal(out[1].code, 'corrected');
+  assert.equal(updateIssues([{ type: 'expression_of_concern', doi: '10.1/e', date: [2020] }])[0].severity, 'moderate');
+});
+
+test('DOI ile verilen geri çekilmiş yayın işaretlenir, bildirim bağlantısı eklenir', async () => {
+  net.fetchImpl = crMock;
+  const [ref] = parseBibliography('Wakefield, A. J., Murch, S. H., & Anthony, A. (1998). Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children. The Lancet, 351(9103), 637-641. https://doi.org/10.1016/S0140-6736(97)11096-0');
+  const r = await checkReference(ref);
+  assert.equal(r.status, 'problem');
+  assert.ok(r.issues.some((i) => i.code === 'retracted' && /Retraction Watch/.test(i.text)));
+  assert.ok(r.issues.some((i) => i.code === 'corrected'));
+  assert.ok(r.extraLinks.some((l) => l.url === 'https://doi.org/10.1016/s0140-6736(10)60175-4'));
+  assert.ok(scoreArticle([r]).score <= 4);
+});
+
+test('DOI olmadan bulunan yayının geri çekilmesi de görülür', async () => {
+  net.fetchImpl = crMock;
+  crCalls = [];
+  const [ref] = parseBibliography('Wakefield, A. J., Murch, S. H., & Anthony, A. (1998). Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children. The Lancet, 351(9103), 637-641.');
+  const r = await checkReference(ref);
+  assert.ok(crCalls.some((p) => p.startsWith('/works/10.')));
+  assert.ok(r.issues.some((i) => i.code === 'retracted'));
+  assert.deepEqual(r.match.issns, ['0140-6736']);
+});
+
+test('yalnız düzeltme almış yayın puanı düşürmez', () => {
+  const r = { status: 'ok', issues: [{ severity: 'info', code: 'corrected', text: '' }] };
+  assert.equal(scoreArticle(Array(10).fill(r)).score, 5);
+});
