@@ -368,3 +368,12 @@ test('APA ad denetimi yalnız gerçekten açık yazılmış adları yakalar', ()
   const second = parseReference('Demir, A. E., & Yılmaz, Kemal (2021). Bir deneme. Sosyoloji Dergisi, 3(2), 1-10.', 3);
   assert.ok(formatNotes(second, null, 'apa').some((n) => /açık yazılmış/.test(n)));
 });
+
+import { stqText } from '../js/stq.js';
+
+test('Simple Text Query metni numaralı ve kaynak başına tek satırdır', () => {
+  const refs = parseBibliography(`Bourdieu, P. (1983). The field of cultural production, or: The economic world reversed.
+Poetics, 12(4-5), 311-356.
+Granovetter, M. S. (1973). The strength of weak ties. American Journal of Sociology, 78(6), 1360-1380.`);
+  assert.equal(stqText(refs), '1. Bourdieu, P. (1983). The field of cultural production, or: The economic world reversed. Poetics, 12(4-5), 311-356.\n2. Granovetter, M. S. (1973). The strength of weak ties. American Journal of Sociology, 78(6), 1360-1380.');
+});

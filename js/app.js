@@ -12,12 +12,13 @@ import { bibliographyStats, statsLines } from './stats.js';
 import { collectJournals, lookupJournals, journalLines } from './journals.js';
 import { docxToText, isDocx } from './docx.js';
 import { textToPdf } from './pdfwrite.js';
+import { stqText, openStq } from './stq.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.11';
+const VERSION = '1.2.12';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -701,6 +702,12 @@ function bind() {
     // PDF bulguları yalnız aynı makalenin kaynakçası taranırken puana katılır
     if (!state.pdfSections || txt.trim() !== state.pdfSections.bibliography.trim()) state.extraFindings = [];
     runCheck(parseBibliography(txt));
+  });
+  $('#stqBtn').addEventListener('click', () => {
+    const refs = parseBibliography(getBibText());
+    if (!refs.length) return toast('Önce kaynakçayı yapıştırın');
+    if (refs.length > 1000) return toast('Crossref bir seferde en çok 1000 kaynak eşleştirir');
+    openStq(stqText(refs));
   });
   $('#clearBtn').addEventListener('click', () => {
     $('#bibInput').value = '';

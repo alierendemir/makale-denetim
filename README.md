@@ -32,6 +32,7 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - **Türkçe öz ile İngilizce özeti** karşılaştırır: sayılar (örneklem büyüklüğü, yüzdeler, yıllar), yöntem terimleri, kısaltmalar, uzunluk ve anahtar kelime sayısı.
 - **Word (.docx) dosyası** okur: gövde metni, dipnotlar ve sonnotlar ayrı ayrı çıkarılır ve PDF ile aynı çözümlemeden geçer.
 - **Raporu PDF olarak indirir**: rapor dış kitaplık kullanmadan, Türkçe harfleriyle cihazda oluşturulur.
+- **Crossref'te eşleştir** düğmesi kaynakçayı yeni sekmede Crossref Simple Text Query aracına gönderir, her kaynak için Crossref'in bulduğu DOI görünür.
 - **Kaynakça istatistikleri** çıkarır: son beş ve son on yılın payı, ortanca yıl, kendine atıf, Türkçe ve yabancı dil dağılımı, kaynak türleri.
 - **Biçim denetimi** yapar: kaynakçanın APA 7 ya da İSNAD 2 biçiminde olup olmadığını, iki biçimin karışıp karışmadığını, eksik cilt, sayı, sayfa ve DOI bilgisini gösterir, bulunan kayda göre düzeltilmiş künye önerir.
 - **Atıf yapılan dergileri** ISSN ile TR Dizin ve DOAJ kayıtlarında arar. TR Dizin'de derginin dizinlendiği ve reddedildiği yılları, atıf yapılan yılın kapsama girip girmediğini gösterir. Kayda ulaşılamazsa "doğrulanamadı" yazar ve arama bağlantısı verir. Tarayıcı bu sitelere doğrudan ulaşamazsa ayarlardaki aracı (proxy/worker.js) kullanılır.
@@ -113,6 +114,7 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `js/intext.js` | Metin içi atıf eşleştirmesi |
 | `js/journals.js` | TR Dizin ve DOAJ dergi kayıtları |
 | `js/stats.js` | Kaynakça istatistikleri |
+| `js/stq.js` | Crossref Simple Text Query'ye gönderme |
 | `js/docx.js` | Word (.docx) dosyasından metin ve dipnot çıkarma |
 | `js/pdfwrite.js` | Raporun PDF dosyası olarak yazılması |
 | `js/format.js` | APA 7 ve İSNAD 2 biçim denetimi, düzeltilmiş künye önerisi |
