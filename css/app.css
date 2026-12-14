@@ -87,6 +87,7 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--brand-2); o
 .row input { flex: 1; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+[hidden] { display: none !important; }
 button, .btn, .filebtn {
   font: inherit; font-size: .95rem; border-radius: 10px; padding: 10px 14px; cursor: pointer;
   border: 1px solid transparent; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
