@@ -12,13 +12,13 @@ import { bibliographyStats, statsLines } from './stats.js';
 import { collectJournals, lookupJournals, journalLines } from './journals.js';
 import { docxToText, isDocx } from './docx.js';
 import { textToPdf } from './pdfwrite.js';
-import { stqText, openStq } from './stq.js';
+import { stqText, STQ_URL } from './stq.js';
 import { buildPrompt } from './prompt.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.12';
+const VERSION = '1.2.13';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -46,6 +46,27 @@ function toast(msg) {
   t.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/** Metni panoya kopyalar, başarılı olup olmadığını döndürür. */
+async function copyQuiet(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {
+      ok = false;
+    }
+    ta.remove();
+    return ok;
+  }
 }
 
 async function copy(text) {
@@ -707,7 +728,12 @@ function bind() {
     const refs = parseBibliography(getBibText());
     if (!refs.length) return toast('Önce kaynakçayı yapıştırın');
     if (refs.length > 1000) return toast('Crossref bir seferde en çok 1000 kaynak eşleştirir');
-    openStq(stqText(refs));
+    // Kopyalama sayfa odaktayken başlar, sekme de tıklamanın hemen ardından açılır (yoksa engellenir)
+    const copied = copyQuiet(stqText(refs));
+    window.open(STQ_URL, '_blank', 'noopener');
+    copied.then((ok) => showMsg($('#stqMsg'), ok
+      ? `${refs.length} kaynak numaralı ve her biri tek satırda olacak biçimde panoya kopyalandı. Yeni sekmede açılan Crossref sayfasındaki kutuya yapıştırıp Submit düğmesine basın. Crossref her kaynağın yanına bulduğu DOI'yi yazar.`
+      : 'Kaynakça panoya kopyalanamadı. Kaynakçayı kendiniz kopyalayıp yeni sekmede açılan Crossref sayfasına yapıştırın.', ok ? 'ok' : 'bad'));
   });
   $('#clearBtn').addEventListener('click', () => {
     $('#bibInput').value = '';

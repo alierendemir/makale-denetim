@@ -49,10 +49,11 @@
         <textarea id="bibInput" rows="9" placeholder="Kaynakçayı buraya yapıştırın. DergiPark sayfasının tamamını kopyalayıp yapıştırırsanız uygulama Kaynakça bölümünü kendisi bulur."></textarea>
         <div class="row wrap">
           <button id="checkBtn" class="primary">Taramayı başlat</button>
-          <button id="stqBtn" class="secondary" title="Kaynakçayı yeni sekmede Crossref Simple Text Query ile DOI'lere eşleştirir">Crossref'te eşleştir</button>
+          <button id="stqBtn" class="secondary" title="Kaynakçayı panoya kopyalar ve Crossref Simple Text Query sayfasını açar">Crossref'te eşleştir</button>
           <button id="clearBtn" class="ghost">Temizle</button>
           <span id="refCount" class="muted small"></span>
         </div>
+        <p id="stqMsg" class="msg" hidden></p>
         <div id="progress" class="progress" hidden><div class="bar"></div><span class="ptext"></span></div>
       </div>
 
@@ -168,7 +169,7 @@
         <ul class="plain">
           <li><b>Kaynak doğrulama:</b> DOI varsa Crossref ve OpenAlex'te çözülür. DOI yoksa künye Crossref'te, başlık OpenAlex ve Semantic Scholar'da aranır. Başlık, yazar ve yıl karşılaştırılır.</li>
           <li><b>Geri çekilmiş ve düzeltme almış yayınlar:</b> Bulunan her yayının Crossref kaydındaki bildirimlere bakılır. Crossref bu kayda yayıncıların bildirimlerini ve Retraction Watch veri tabanını ekler. Geri çekilmiş yayınlar ağır sorun, kaygı bildirimi (expression of concern) alanlar orta düzey uyarı, düzeltme alanlar bilgi notu olarak gösterilir. Bildirimin tarihi, kaynağı ve bağlantısı verilir. OpenAlex'te geri çekilmiş olarak işaretli yayınlar da yakalanır.</li>
-          <li><b>Crossref'te eşleştir:</b> Kaynakça yeni sekmede Crossref'in Simple Text Query aracına gönderilir ve Crossref her kaynağı kendi eşleştiricisiyle DOI'ye bağlar. Uygulamanın kendi taraması da Crossref'in künye aramasını kullanır, bu düğme ikinci bir göz olarak işe yarar. DOI dönmeyen kaynaklar Crossref'te kayıtlı olmayabilir, kitaplar ve Türkçe yayınlar için bu sık görülür. Crossref sonuç sayfasında geri tuşu yerine Reset düğmesini kullanmanızı ister.</li>
+          <li><b>Crossref'te eşleştir:</b> Kaynakça Crossref'in istediği biçimde (numaralı, her kaynak tek satırda) panoya kopyalanır ve Simple Text Query sayfası yeni sekmede açılır. Kutuya yapıştırıp Submit düğmesine bastığınızda Crossref her kaynağı kendi eşleştiricisiyle DOI'ye bağlar. Crossref'in formu her oturum için ayrı bir anahtar istediği için kaynakça başka bir siteden doğrudan gönderilemiyor. Uygulamanın kendi taraması da Crossref'in künye aramasını kullanır, bu düğme ikinci bir göz olarak işe yarar. DOI dönmeyen kaynaklar Crossref'te kayıtlı olmayabilir, kitaplar ve Türkçe yayınlar için bu sık görülür. Crossref sonuç sayfasında geri tuşu yerine Reset düğmesini kullanmanızı ister.</li>
           <li><b>Tezler:</b> YÖK Ulusal Tez Merkezi'nin açık bir arayüzü olmadığı için tezler için arama bağlantısı verilir.</li>
           <li><b>Kitaplar:</b> Kitaplar Google Books ve Open Library'de, ISBN varsa onunla, yoksa başlık ve yazarla aranır. Kitap bölümlerinde bölümün yer aldığı kitap aranır. Kitapyurdu'nun açık bir arayüzü olmadığı için onun için arama bağlantısı verilir. Kitapların içeriği çoğunlukla açık olmadığından "kitapta bu yok" sonucu kesin hüküm olarak verilmez.</li>
           <li><b>Karışık künye:</b> Bir başlık dergi makalesi olarak kayıtlıyken künyede yayınevi verilmişse künyenin makale ile sonradan çıkan derleme kitabı karıştırmış olabileceği belirtilir. Makale kaydı ve derleme kitabın kaydı kaynaklarıyla gösterilir. Derleme kitaptaki bir bölüm olarak doğru verilmiş yeniden basımlar yıl hatası sayılmaz.</li>
