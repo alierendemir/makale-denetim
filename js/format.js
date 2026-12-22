@@ -131,10 +131,11 @@ export function suggestCitation(match, style, ref = {}) {
   const article = ARTICLE_TYPES.test(match.type || '');
   const book = BOOK_TYPES.test(match.type || '') || (!article && ['Google Books', 'Open Library'].includes(match.source));
   if (!article && !book) return null;
-  const year = match.year || ref.year;
+  // Kitaplarda kaynakçadaki yıl korunur: kullanılan baskı kayıttakinden farklı olabilir
+  const year = book ? ref.year || match.year : match.year || ref.year;
   if (!year) return null;
   const doi = match.doi ? ` https://doi.org/${match.doi}` : '';
-  const publisher = (match.publishers?.[0] || (book ? match.venue : '') || '').trim();
+  const publisher = (match.publishers?.[0] || (book ? match.venue : '') || '').replace(/\s+e-?books$/i, '').trim();
   let text;
   if (style === 'apa') {
     if (article) {

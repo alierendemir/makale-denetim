@@ -23,7 +23,8 @@ export function correctedBibliography(results) {
   let doiAdded = 0;
   let kept = 0;
   const lines = results.filter(Boolean).map((r) => {
-    if (r.suggestion?.text) {
+    // Kitaplarda öneri kullanılmaz: kayıt başka bir baskıya ya da alt başlıklı sürüme ait olabilir
+    if (r.suggestion?.text && ARTICLE.test(r.match?.type || '')) {
       suggested++;
       return r.suggestion.text;
     }

@@ -20,7 +20,7 @@ import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 

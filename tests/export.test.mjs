@@ -63,3 +63,12 @@ test('son taramalar: ekleme, aynı kaynakçayı yenileme, sınır, silme', () =>
   assert.equal(bibKey('a  b'), bibKey('a b'));
   delete globalThis.localStorage;
 });
+
+test('kitap önerisi düzeltilmiş kaynakçaya girmez, önerideki yıl kaynakçadan alınır', async () => {
+  const { suggestCitation } = await import('../js/format.js');
+  const m = { source: 'OpenAlex', title: '21. yüzyılda Türkiye', year: 2000, authors: ['Emre Kongar'], venue: 'Remzi Kitabevi eBooks', type: 'book' };
+  const s = suggestCitation(m, 'apa', kongar.ref);
+  assert.equal(s.text, 'Kongar, E. (1999). 21. yüzyılda Türkiye. Remzi Kitabevi.');
+  const fx = correctedBibliography([{ ...kongar, match: m, cmp: { titleSim: 0.95 }, suggestion: s }]);
+  assert.equal(fx.text, kongar.ref.raw);
+});
