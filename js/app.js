@@ -14,11 +14,13 @@ import { docxToText, isDocx } from './docx.js';
 import { textToPdf } from './pdfwrite.js';
 import { stqText, STQ_URL } from './stq.js';
 import { buildPrompt } from './prompt.js';
+import { correctedBibliography, toRis, toBibtex } from './export.js';
+import { loadHistory, saveScan, removeScan, clearHistory, bibKey } from './history.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.2.13';
+const VERSION = '1.3.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -40,12 +42,12 @@ const state = {
 
 // ---------- Genel ----------
 
-function toast(msg) {
+function toast(msg, ms = ms) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+  toast.timer = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 /** Metni panoya kopyalar, başarılı olup olmadığını döndürür. */
@@ -301,12 +303,98 @@ async function runCheck(refs, { fromPdf = false } = {}) {
   state.journals = collectJournals(state.results.filter(Boolean));
   renderJournals();
   const runId = (state.runId = (state.runId || 0) + 1);
-  lookupJournals(state.journals, () => runId === state.runId && renderJournals()).then(() => runId === state.runId && renderJournals());
+  const bibText = fromPdf ? state.pdfSections?.bibliography || getBibText() : getBibText();
+  rememberScan(bibText);
+  lookupJournals(state.journals, () => runId === state.runId && renderJournals()).then(() => {
+    if (runId !== state.runId) return;
+    renderJournals();
+    rememberScan(bibText);
+  });
   prog.hidden = true;
   btns.forEach((b) => (b.disabled = false));
   renderResults();
   const errs = state.results.filter((r) => r.errors?.length).length;
   if (errs) toast(`${errs} kaynakta veri tabanlarından biri yanıt vermedi. Sonuçlar eksik olabilir.`);
+}
+
+// ---------- Son taramalar ----------
+
+function rememberScan(bibText) {
+  const results = state.results.filter(Boolean);
+  if (!results.length) return;
+  const sc = scoreArticle(results, state.extraFindings);
+  const first = results[0]?.ref?.raw || '';
+  saveScan({
+    id: `${Date.now()}`,
+    date: new Date().toISOString(),
+    bibKey: bibKey(bibText),
+    title: state.article?.title || `${shorten(first, 70)}`,
+    n: results.length,
+    score: sc.score,
+    counts: sc.counts,
+    bibText,
+    article: state.article || {},
+    results,
+    stats: state.stats,
+    styleInfo: state.styleInfo,
+    journals: state.journals,
+    extraFindings: state.extraFindings,
+    source: state.source,
+  });
+  renderHistory();
+}
+
+function renderHistory() {
+  const list = loadHistory();
+  $('#historyCard').hidden = !list.length;
+  $('#historyList').innerHTML = list
+    .map((x) => `<li><div><b>${h(x.title)}</b><br><span class="muted small">${h(new Date(x.date).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))} · ${x.n} kaynak · puan ${x.score ?? '–'}</span></div>
+      <div class="row"><button class="secondary small" data-open="${h(x.id)}">Aç</button><button class="ghost small" data-del="${h(x.id)}" aria-label="Taramayı sil">Sil</button></div></li>`)
+    .join('');
+}
+
+function openScan(id) {
+  const x = loadHistory().find((e) => e.id === id);
+  if (!x) return toast('Tarama bulunamadı');
+  state.runId = (state.runId || 0) + 1;
+  state.article = x.article || {};
+  state.dergipark = null;
+  state.results = x.results;
+  state.stats = x.stats;
+  state.styleInfo = x.styleInfo;
+  state.journals = x.journals || [];
+  state.extraFindings = x.extraFindings || [];
+  state.source = x.source || 'refs';
+  state.dupes = [];
+  $('#bibInput').value = x.bibText || '';
+  updateRefCount();
+  renderArticleInfo();
+  $('#results').hidden = false;
+  renderResults();
+  renderStats();
+  renderJournals();
+  showMsg($('#fixedMsg'), '');
+  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  toast('Kayıtlı tarama açıldı. Güncel sonuç için Taramayı başlat düğmesine basın.', 5000);
+}
+
+// ---------- Dışa aktarma ----------
+
+function exportReady() {
+  const results = state.results.filter(Boolean);
+  if (!results.length || results.length < state.results.length) {
+    toast('Önce taramanın bitmesini bekleyin');
+    return null;
+  }
+  return results;
+}
+
+function fixedNote(fx) {
+  const parts = [];
+  if (fx.suggested) parts.push(`${fx.suggested} künye bulunan kayda göre yeniden yazıldı`);
+  if (fx.doiAdded) parts.push(`${fx.doiAdded} künyeye DOI eklendi`);
+  if (fx.kept) parts.push(`${fx.kept} künye olduğu gibi kaldı`);
+  return `${parts.join(', ')}. Yeniden yazılan künyelerde yayın yeri gibi kayıtta olmayan bilgileri ve başlıkların büyük-küçük harf düzenini kontrol edin.`;
 }
 
 function renderFindings(list, empty) {
@@ -507,11 +595,11 @@ async function share({ title, text, url }) {
   await copy([text, url].filter(Boolean).join('\n'));
 }
 
-function saveFile(data, type, ext) {
+function saveFile(data, type, ext, name = 'makale-denetim-raporu') {
   const blob = new Blob([data], { type });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `makale-denetim-raporu-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.${ext}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -771,6 +859,42 @@ function bind() {
   $('#shareReport').addEventListener('click', () => share({ title: 'Makale Denetim raporu', text: reportSummary(), url: APP_URL }));
   $('#downloadReport').addEventListener('click', downloadReport);
   $('#pdfReport').addEventListener('click', downloadPdfReport);
+  $('#copyFixed').addEventListener('click', async () => {
+    const results = exportReady();
+    if (!results) return;
+    const fx = correctedBibliography(results);
+    const ok = await copyQuiet(fx.text);
+    showMsg($('#fixedMsg'), ok ? `Düzeltilmiş kaynakça kopyalandı: ${fixedNote(fx)}` : 'Kopyalanamadı. İndir düğmesini kullanın.', ok ? 'ok' : 'bad');
+  });
+  $('#downloadFixed').addEventListener('click', () => {
+    const results = exportReady();
+    if (!results) return;
+    const fx = correctedBibliography(results);
+    saveFile(fx.text, 'text/plain;charset=utf-8', 'txt', 'duzeltilmis-kaynakca');
+    showMsg($('#fixedMsg'), `Düzeltilmiş kaynakça indirildi: ${fixedNote(fx)}`, 'ok');
+  });
+  $('#downloadRis').addEventListener('click', () => {
+    const results = exportReady();
+    if (results) saveFile(toRis(results), 'application/x-research-info-systems;charset=utf-8', 'ris', 'kaynakca');
+  });
+  $('#downloadBib').addEventListener('click', () => {
+    const results = exportReady();
+    if (results) saveFile(toBibtex(results), 'application/x-bibtex;charset=utf-8', 'bib', 'kaynakca');
+  });
+  $('#historyList').addEventListener('click', (e) => {
+    const o = e.target.closest('[data-open]');
+    if (o) return openScan(o.dataset.open);
+    const d = e.target.closest('[data-del]');
+    if (d) {
+      removeScan(d.dataset.del);
+      renderHistory();
+    }
+  });
+  $('#clearHistory').addEventListener('click', () => {
+    if (!window.confirm('Bu cihazdaki bütün kayıtlı taramalar silinsin mi?')) return;
+    clearHistory();
+    renderHistory();
+  });
   $('#printReport').addEventListener('click', () => {
     $$('#refList details').forEach((d) => (d.open = true));
     window.print();
@@ -868,6 +992,7 @@ $('#version').textContent = `Sürüm ${VERSION}. iPhone'da Safari'de Paylaş > A
 loadSettings();
 bind();
 updateRefCount();
+renderHistory();
 
 // Test ve hata ayıklama için
 window.__md = { state, runCheck, parseBibliography, openPdf, LABELS };

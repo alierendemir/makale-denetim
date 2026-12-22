@@ -13,6 +13,9 @@ Uygulama bir ön tarama aracıdır. Bulduğu her sorun "olası sorun" olarak sun
 - Her kaynağı **OpenAlex**, **Crossref** ve **Semantic Scholar**'da arar. DOI varsa DOI'yi çözer, yoksa künyeyle arar.
 - Kitapları **Google Books** ve **Open Library**'de arar. ISBN varsa onunla, yoksa başlık ve yazarla arar. Kitap bölümlerinde bölümün yer aldığı kitabı arar. Kitapyurdu'nun açık bir arayüzü olmadığı için onun için arama bağlantısı verir.
 - **Karışık künyeleri** yakalar. Dergi makalesi olarak kayıtlı bir başlık künyede yayınevi ile verilmişse uyarır, makale kaydını ve aynı metni içeren derleme kitabı kaynaklarıyla gösterir. Örnek: Bourdieu'nun 1983 tarihli Poetics makalesinin Columbia University Press künyesiyle verilmesi.
+- **Düzeltilmiş kaynakça**: önerilen künyesi olan kaynaklar öneriyle yazılır, DOI'si bulunup künyede yazılmayanların sonuna DOI eklenir, öteki künyeler olduğu gibi kalır. Tek düğmeyle kopyalanır ya da indirilir.
+- **RIS ve BibTeX** dosyası indirir. Zotero, Mendeley ve EndNote bu dosyaları içe aktarır. Bulunan kayıtlar kayıttaki bilgilerle, bulunamayanlar künyeden ayrıştırılan bilgilerle yazılır, özgün künye not alanında durur.
+- **Son taramalar** cihazın tarayıcısında saklanır (en çok 10 tarama). Kayıtlı bir tarama yeniden tarama yapmadan açılır, tek tek ya da toptan silinebilir. Bu kayıtlar hiçbir yere gönderilmez.
 - **Paylaş** tuşları telefonun kendi paylaşım menüsünü açar. Üstteki tuş uygulamanın bağlantısını, sonuç ekranındaki tuş rapor özetini paylaşır. Paylaşım menüsü olmayan tarayıcıda metin panoya kopyalanır.
 - Başlığı, yazarları ve yılı bulunan kayıtla karşılaştırır. Şunları işaretler:
   - hiçbir veri tabanında bulunamayan kaynaklar (künye hatası ya da uydurma kaynak olasılığı),
@@ -115,6 +118,8 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `js/journals.js` | TR Dizin ve DOAJ dergi kayıtları |
 | `js/stats.js` | Kaynakça istatistikleri |
 | `js/stq.js` | Crossref Simple Text Query biçimi |
+| `js/export.js` | Düzeltilmiş kaynakça, RIS ve BibTeX |
+| `js/history.js` | Cihazda saklanan son taramalar |
 | `js/docx.js` | Word (.docx) dosyasından metin ve dipnot çıkarma |
 | `js/pdfwrite.js` | Raporun PDF dosyası olarak yazılması |
 | `js/format.js` | APA 7 ve İSNAD 2 biçim denetimi, düzeltilmiş künye önerisi |

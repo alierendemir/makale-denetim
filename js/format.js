@@ -84,7 +84,7 @@ export function formatNotes(ref, match, style) {
 
 // ---- Düzeltilmiş künye ----
 
-function people(match) {
+export function people(match) {
   if (match.authorsStruct?.length) return match.authorsStruct.filter((a) => a.family);
   return (match.authors || []).map((n) => {
     const p = String(n).trim().split(/\s+/);
