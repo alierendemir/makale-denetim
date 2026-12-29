@@ -8,7 +8,7 @@
   "use strict";
 
   /* Destek sayfasının adresi. Kesinleşince yalnızca bu satır değişir. */
-  var DESTEK_ADRESI = "https://aedemir.wordpress.com/destek/";
+  var DESTEK_ADRESI = "https://aedemir.wordpress.com/destek-ol/";
   var BLOG_ADRESI = "https://aedemir.wordpress.com/";
   var KOK = "https://alierendemir.github.io/";
 
