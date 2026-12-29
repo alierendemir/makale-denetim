@@ -85,7 +85,7 @@ Aracı yalnız `dergipark.org.tr` adreslerini getirir, başka siteleri getirmez.
 
 ## Gizlilik
 
-Üyelik, çerez, reklam ya da izleme yoktur. PDF dosyası cihazda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız kullanılan cihazın tarayıcısında saklanır.
+Üyelik, çerez ve reklam yoktur. Kaç kişinin kullandığını görmek için uygulama her açılışta GoatCounter'a kimlik içermeyen anonim bir sayım gönderir (`js/aed-sayac.js`), taramalar ve dosyalar bu sayıma girmez. PDF dosyası cihazda kalır. Taramada yalnız kaynakların künyeleri OpenAlex, Crossref, Semantic Scholar, Google Books, Open Library ve gerekirse ORCID'e gönderilir. Ayarlar yalnız kullanılan cihazın tarayıcısında saklanır.
 
 ## Geliştirme
 
