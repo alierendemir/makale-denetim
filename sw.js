@@ -1,6 +1,7 @@
+// Aynı adreste (alierendemir.github.io) başka uygulamalar da çalıştığı için yalnızca "makale-denetim-" ile başlayan eski önbellekler silinir.
 // Uygulama dosyalarını önbelleğe alır, böylece uygulama bağlantı zayıfken de açılır.
 // Veri tabanı sorguları önbelleğe alınmaz, her zaman güncel sonuç istenir.
-const CACHE = 'makale-denetim-v1.3.1';
+const CACHE = 'makale-denetim-v1.3.2';
 const ASSETS = [
   './',
   'index.html',
@@ -16,7 +17,7 @@ const ASSETS = [
   'js/abstracts.js',
   'js/prompt.js',
   'js/viewer.js',
-  'js/apps.js',
+  'js/aed-uygulamalar.js',
   'js/format.js',
   'js/journals.js',
   'js/stats.js',
@@ -40,7 +41,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('makale-denetim-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 

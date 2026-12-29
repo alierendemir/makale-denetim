@@ -18,9 +18,8 @@ import { correctedBibliography, toRis, toBibtex } from './export.js';
 import { loadHistory, saveScan, removeScan, clearHistory, bibKey } from './history.js';
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
-import { OTHER_APPS } from './apps.js';
 
-const VERSION = '1.3.1';
+const VERSION = '1.3.2';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -997,13 +996,4 @@ renderHistory();
 // Test ve hata ayıklama için
 window.__md = { state, runCheck, parseBibliography, openPdf, LABELS };
 
-// Altbilgi: geliştiricinin öteki uygulamaları
-function renderOtherApps() {
-  const apps = OTHER_APPS.filter((x) => x && x.name && /^https:\/\//.test(x.url || ''));
-  if (!apps.length) return;
-  $('#otherAppsList').innerHTML = apps
-    .map((x) => `<li><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.name)}</a>${x.note ? ` <span class="muted">${h(x.note)}</span>` : ''}</li>`)
-    .join('');
-  $('#otherApps').hidden = false;
-}
-renderOtherApps();
+// Altbilgideki "Diğer uygulamalarım" bölümünü js/aed-uygulamalar.js doldurur.
