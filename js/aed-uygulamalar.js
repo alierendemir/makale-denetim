@@ -1,14 +1,12 @@
-/* Ali Eren Demir'in uygulamaları için ortak "Diğer uygulamalarım" ve "Destek ol" bölümü.
+/* Ali Eren Demir'in uygulamaları için ortak "Diğer uygulamalarım" bölümü.
    Aynı dosya yedi uygulamanın deposunda da durur. Bir değişiklik yapıldığında yedisine de aynı biçimde kopyalanmalı.
    Kullanım: sayfaya <div data-aed-uygulamalar="bu-uygulamanin-kimligi"></div> koy. Betik bu öğeyi bulup doldurur.
    Tek sayfalık uygulamalarda öğe sonradan eklense de doldurulur.
-   İsteğe bağlı nitelikler: data-hitap="siz" (varsayılan "sen"), data-baslik="h3" (varsayılan "h2").
+   İsteğe bağlı nitelik: data-baslik="h3" (varsayılan "h2").
    Hiçbir veri toplamaz, hiçbir yere istek göndermez. */
 (function () {
   "use strict";
 
-  /* Destek sayfasının adresi. Kesinleşince yalnızca bu satır değişir. */
-  var DESTEK_ADRESI = "https://aedemir.wordpress.com/destek-ol/";
   var BLOG_ADRESI = "https://aedemir.wordpress.com/";
   var KOK = "https://alierendemir.github.io/";
 
@@ -28,14 +26,11 @@
     ".aed-uyg-liste{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));margin:0;padding:0;list-style:none}" +
     ".aed-uyg-kart{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 12px;border:1px solid rgba(128,128,128,.35);border-radius:12px;color:inherit;text-decoration:none;background:rgba(128,128,128,.06)}" +
     ".aed-uyg-kart:hover{background:rgba(128,128,128,.14)}" +
-    ".aed-uyg-kart:focus-visible,.aed-uyg-destek a:focus-visible{outline:3px solid currentColor;outline-offset:2px}" +
+    ".aed-uyg-kart:focus-visible{outline:3px solid currentColor;outline-offset:2px}" +
     ".aed-uyg-simge{flex:0 0 40px;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;background:rgba(128,128,128,.18);overflow:hidden}" +
     ".aed-uyg-simge img{width:100%;height:100%;object-fit:cover;display:block}" +
     ".aed-uyg-ad{display:block;font-weight:700;line-height:1.3}" +
-    ".aed-uyg-acik{display:block;font-size:.88em;opacity:.8;line-height:1.35;margin-top:2px}" +
-    ".aed-uyg-destek{margin-top:16px;padding:14px;border:1px dashed rgba(128,128,128,.5);border-radius:12px}" +
-    ".aed-uyg-destek p{margin:0 0 10px;line-height:1.5}" +
-    ".aed-uyg-destek a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;border:2px solid currentColor;color:inherit;font-weight:700;text-decoration:none}";
+    ".aed-uyg-acik{display:block;font-size:.88em;opacity:.8;line-height:1.35;margin-top:2px}";
 
   function kacis(s) {
     return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; });
@@ -58,17 +53,12 @@
   }
 
   function html(mevcut, hitap, baslik) {
-    var siz = hitap === "siz";
     var b = baslik === "h3" ? "h3" : "h2";
     var kartlar = UYGULAMALAR.filter(function (u) { return u.id !== mevcut; }).map(function (u) {
       return kart(u.ad, KOK + u.yol, u.aciklama, KOK + u.ikon, u.ad.charAt(0));
     }).join("");
     kartlar += kart("aedemir.wordpress.com", BLOG_ADRESI, "Blogum: yazılar, şiirler, öyküler ve ders notları", "", "W");
-    var destekMetni = siz
-      ? "Bu uygulamaları ücretsiz ve reklamsız tutuyorum. İşinize yaradıysa destek sayfasından katkıda bulunabilirsiniz."
-      : "Bu uygulamaları ücretsiz ve reklamsız tutuyorum. İşine yaradıysa destek sayfasından katkıda bulunabilirsin.";
-    return "<" + b + ">Diğer uygulamalarım</" + b + '><ul class="aed-uyg-liste">' + kartlar + "</ul>" +
-      '<div class="aed-uyg-destek"><p>' + destekMetni + '</p><a href="' + kacis(DESTEK_ADRESI) + '" target="_blank" rel="noopener">Destek ol</a></div>';
+    return "<" + b + ">Diğer uygulamalarım</" + b + '><ul class="aed-uyg-liste">' + kartlar + "</ul>";
   }
 
   function doldur(kok) {
@@ -78,12 +68,12 @@
     Array.prototype.forEach.call(ogeler, function (o) {
       o.setAttribute("data-aed-hazir", "");
       o.classList.add("aed-uyg");
-      if (!o.getAttribute("aria-label")) o.setAttribute("aria-label", "Diğer uygulamalarım ve destek");
+      if (!o.getAttribute("aria-label")) o.setAttribute("aria-label", "Diğer uygulamalarım");
       o.innerHTML = html(o.getAttribute("data-aed-uygulamalar"), o.getAttribute("data-hitap"), o.getAttribute("data-baslik"));
     });
   }
 
-  window.AED_UYGULAMALAR = { liste: UYGULAMALAR, destek: DESTEK_ADRESI, blog: BLOG_ADRESI, doldur: doldur, html: html };
+  window.AED_UYGULAMALAR = { liste: UYGULAMALAR, blog: BLOG_ADRESI, doldur: doldur, html: html };
 
   function basla() {
     doldur();
