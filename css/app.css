@@ -208,3 +208,7 @@ code { background: var(--unk-bg); padding: 1px 5px; border-radius: 5px; font-siz
 .history li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 8px 0; }
 .history li:first-child { border-top: 0; }
 .history li b { font-weight: 600; word-break: break-word; }
+
+/* Klavyeyle gezinenler için odak çizgisi ve hareket azaltma tercihi */
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
