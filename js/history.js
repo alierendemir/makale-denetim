@@ -22,6 +22,15 @@ export function loadHistory() {
 function write(list) {
   const s = store();
   if (!s) return false;
+  // Liste boşaldıysa kayıt tümüyle kaldırılır (son taramanın silinmesi)
+  if (!list.length) {
+    try {
+      s.removeItem(KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   // Yer kalmazsa en eskiler silinir
   for (let n = list.length; n > 0; n--) {
     try {
@@ -46,7 +55,11 @@ export function removeScan(id) {
 }
 
 export function clearHistory() {
-  store()?.removeItem(KEY);
+  try {
+    store()?.removeItem(KEY);
+  } catch {
+    /* depolama kapalı olabilir */
+  }
 }
 
 /** Kaynakça metninden kısa bir özet anahtar (aynı kaynakçayı tanımak için). */

@@ -15,6 +15,20 @@ export function isDergiparkUrl(u) {
   }
 }
 
+/** Yanıt vermeyen sunucuda sonsuza dek beklenmesin diye istek belli bir süre sonra kesilir. */
+async function fetchWithTimeout(url, opts = {}, ms = 25000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+  try {
+    return await fetch(url, ctrl ? { ...opts, signal: ctrl.signal } : opts);
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new Error('zaman aşımı');
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function viaProxy(target) {
   if (!proxy.url) return null;
   const base = proxy.url.replace(/\/+$/, '');
@@ -30,7 +44,7 @@ export async function fetchDergiparkHtml(url) {
   let lastErr = '';
   for (const u of tries) {
     try {
-      const res = await fetch(u, { headers: { Accept: 'text/html' } });
+      const res = await fetchWithTimeout(u, { headers: { Accept: 'text/html' } });
       if (!res.ok) {
         lastErr = `HTTP ${res.status}`;
         continue;
@@ -53,7 +67,7 @@ export async function fetchDergiparkPdf(pdfUrl) {
   let lastErr = '';
   for (const u of tries) {
     try {
-      const res = await fetch(u);
+      const res = await fetchWithTimeout(u, {}, 90000);
       if (!res.ok) {
         lastErr = `HTTP ${res.status}`;
         continue;

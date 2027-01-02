@@ -583,7 +583,8 @@ export async function checkReference(ref) {
     const ups = updateIssues(out.match.updates);
     for (const u of ups) {
       add(u.severity, u.code, u.text);
-      if (u.link) (out.extraLinks ||= []).push({ label: u.code === 'retracted' ? 'Geri çekme bildirimi' : u.code === 'concern' ? 'Kaygı bildirimi' : 'Düzeltme bildirimi', url: `https://doi.org/${u.link}` });
+      // ||= yerine açık yazım: iOS 13 Safari mantıksal atamayı tanımıyor
+      if (u.link) (out.extraLinks = out.extraLinks || []).push({ label: u.code === 'retracted' ? 'Geri çekme bildirimi' : u.code === 'concern' ? 'Kaygı bildirimi' : 'Düzeltme bildirimi', url: `https://doi.org/${u.link}` });
     }
     if (out.match.retracted && !ups.some((u) => u.code === 'retracted')) {
       add('serious', 'retracted', 'Atıf yapılan yayın OpenAlex kaydında geri çekilmiş (retracted) olarak işaretli. Makalede bu durum belirtilmiyorsa atıf sorunludur.');

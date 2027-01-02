@@ -19,7 +19,7 @@ import { loadHistory, saveScan, removeScan, clearHistory, bibKey } from './histo
 import { pool, escapeHtml as h } from './util.js';
 import { Viewer } from './viewer.js';
 
-const VERSION = '1.3.2';
+const VERSION = '1.4.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -41,7 +41,7 @@ const state = {
 
 // ---------- Genel ----------
 
-function toast(msg, ms = ms) {
+function toast(msg, ms = 3000) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
@@ -97,19 +97,30 @@ function showMsg(el, text, kind = '') {
   el.textContent = text || '';
 }
 
-function switchTab(name) {
-  $$('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const online = () => navigator.onLine !== false;
+const OFFLINE_TEXT = 'İnternet bağlantısı yok. Bağlantı gelince yeniden deneyin.';
+
+function switchTab(name, { focus = false } = {}) {
+  $$('.tabs [role="tab"]').forEach((b) => {
+    const on = b.dataset.tab === name;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  });
   $$('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${name}`));
   window.scrollTo({ top: 0 });
-  if (name === 'pdf' && state.viewer?.fitMode && state.pdf) state.viewer.fit();
+  if (name === 'pdf' && state.viewer?.fitMode && state.pdf) $('#vZoom').textContent = `${Math.round(state.viewer.fit() * 100)}%`;
 }
 
 function loadSettings() {
   try {
-    const s = JSON.parse(localStorage.getItem('md-settings') || '{}');
-    proxy.url = s.proxyUrl || '';
-    lookupSettings.openalexKey = s.oaKey || '';
-    lookupSettings.googleBooksKey = s.gbKey || '';
+    const raw = JSON.parse(localStorage.getItem('md-settings') || '{}');
+    const s = raw && typeof raw === 'object' ? raw : {};
+    const str = (v) => (typeof v === 'string' ? v : '');
+    proxy.url = /^https:\/\//.test(str(s.proxyUrl)) ? s.proxyUrl : '';
+    lookupSettings.openalexKey = str(s.oaKey);
+    lookupSettings.googleBooksKey = str(s.gbKey);
     $('#proxyUrl').value = proxy.url;
     $('#oaKey').value = lookupSettings.openalexKey;
     $('#gbKey').value = lookupSettings.googleBooksKey;
@@ -126,7 +137,12 @@ function saveSettings() {
   }
   const oaKey = $('#oaKey').value.trim();
   const gbKey = $('#gbKey').value.trim();
-  localStorage.setItem('md-settings', JSON.stringify({ proxyUrl, oaKey, gbKey }));
+  try {
+    localStorage.setItem('md-settings', JSON.stringify({ proxyUrl, oaKey, gbKey }));
+  } catch {
+    $('#settingsMsg').textContent = 'Ayarlar bu tarayıcıda kaydedilemedi (gizli sekme ya da dolu depolama olabilir).';
+    return;
+  }
   loadSettings();
   $('#settingsMsg').textContent = 'Kaydedildi.';
   updateDpButtons();
@@ -135,9 +151,23 @@ function saveSettings() {
 // ---------- 1. aşama: makale bilgisini getirme ----------
 
 async function fetchArticle() {
-  const v = $('#urlInput').value.trim();
+  const btn = $('#fetchBtn');
+  if (btn.disabled) return;
   const msg = $('#fetchMsg');
-  if (!v) return showMsg(msg, 'Bir DergiPark bağlantısı ya da DOI yazın.', 'bad');
+  if (!$('#urlInput').value.trim()) return showMsg(msg, 'Bir DergiPark bağlantısı ya da DOI yazın.', 'bad');
+  if (!online()) return showMsg(msg, OFFLINE_TEXT, 'bad');
+  btn.disabled = true;
+  try {
+    await fetchArticleInner(msg);
+  } catch (e) {
+    showMsg(msg, `Makale bilgisi getirilemedi (${e?.message || e}). Kaynakçayı kopyalayıp aşağıya yapıştırabilirsiniz.`, 'bad');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function fetchArticleInner(msg) {
+  const v = $('#urlInput').value.trim();
   const doi = extractDoi(v);
   showMsg(msg, 'Getiriliyor…');
 
@@ -169,7 +199,8 @@ async function tryCrossrefRefs(doi, msg) {
   const r = await crossrefReferencesOf(doi);
   if (r.error) return showMsg(msg, `DOI Crossref'te bulunamadı (${r.error}). Kaynakçayı yapıştırabilirsiniz.`, 'bad');
   const rec = r.record;
-  state.article = { ...state.article, title: rec.title, authors: rec.authors.join(', '), year: rec.year, journal: rec.venue, doi: rec.doi, url: state.article.url || `https://doi.org/${rec.doi}` };
+  if (!rec) return showMsg(msg, 'DOI kaydı okunamadı. Kaynakçayı yapıştırabilirsiniz.', 'bad');
+  state.article = { ...state.article, title: rec.title, authors: (rec.authors || []).join(', '), year: rec.year, journal: rec.venue, doi: rec.doi, url: state.article.url || `https://doi.org/${rec.doi}` };
   renderArticleInfo();
   if (r.references.length) {
     $('#bibInput').value = r.references.join('\n\n');
@@ -262,15 +293,37 @@ async function runCheck(refs, { fromPdf = false } = {}) {
     toast('Kaynak bulunamadı. Kaynakçayı yapıştırın.');
     return;
   }
-  state.source = fromPdf ? 'pdf' : 'refs';
+  if (!online()) {
+    toast(OFFLINE_TEXT, 5000);
+    return;
+  }
   const btns = [$('#checkBtn'), $('#pdfCheckRefs')];
-  btns.forEach((b) => (b.disabled = true));
   const prog = $('#progress');
+  btns.forEach((b) => (b.disabled = true));
+  try {
+    await runCheckInner(refs, fromPdf, prog);
+  } catch (e) {
+    toast(`Tarama yarıda kaldı: ${e?.message || e}`, 6000);
+  } finally {
+    prog.hidden = true;
+    btns.forEach((b) => (b.disabled = false));
+  }
+}
+
+async function runCheckInner(refs, fromPdf, prog) {
+  // Her taramanın bir kimliği var. Tarama sürerken kayıtlı bir tarama açılır ya da sayfa temizlenirse
+  // eski taramadan gelen sonuçlar ekrana yazılmaz.
+  const runId = (state.runId = (state.runId || 0) + 1);
+  const current = () => runId === state.runId;
+  state.source = fromPdf ? 'pdf' : 'refs';
   prog.hidden = false;
   let done = 0;
   const setProg = () => {
     prog.querySelector('.bar').style.width = `${(done / refs.length) * 100}%`;
     prog.querySelector('.ptext').textContent = `${done} / ${refs.length} kaynak denetlendi`;
+    prog.setAttribute('aria-valuemax', String(refs.length));
+    prog.setAttribute('aria-valuenow', String(done));
+    prog.setAttribute('aria-valuetext', `${done} / ${refs.length} kaynak denetlendi`);
   };
   setProg();
   if (fromPdf) switchTab('refs');
@@ -278,19 +331,21 @@ async function runCheck(refs, { fromPdf = false } = {}) {
   state.results = new Array(refs.length);
   state.journals = [];
   state.styleInfo = null;
-  state.runId = (state.runId || 0) + 1;
   renderJournals();
   state.stats = bibliographyStats(refs, { articleYear: state.article?.year, articleAuthors: state.article?.authors });
   renderStats();
   state.dupes = findDuplicates(refs);
-  const results = await pool(refs, 3, (ref) => checkReference(ref), (res, i) => {
-    if (res && res.error) res = { ref: refs[i], status: 'unverified', issues: [{ severity: 'minor', code: 'err', text: `Denetlenemedi: ${res.error}` }], errors: [res.error] };
+  const failed = (i, err) => ({ ref: refs[i], status: 'unverified', issues: [{ severity: 'minor', code: 'err', text: `Denetlenemedi: ${err}` }], errors: [err] });
+  const results = await pool(refs, 3, (ref) => (current() ? checkReference(ref) : null), (res, i) => {
+    if (!current()) return;
+    if (!res || res.error || !res.ref) res = failed(i, res?.error || 'yanıt yok');
     state.results[i] = res;
     done++;
     setProg();
     renderResults();
   });
-  state.results = results.map((r, i) => (r && !r.error ? r : state.results[i]));
+  if (!current()) return;
+  state.results = results.map((r, i) => (r && !r.error && r.ref ? r : state.results[i] || failed(i, 'yanıt yok')));
   for (const [a, b] of state.dupes) {
     const r = state.results.find((x) => x.ref.id === b);
     if (r) {
@@ -301,16 +356,15 @@ async function runCheck(refs, { fromPdf = false } = {}) {
   state.styleInfo = applyFormatChecks(state.results.filter(Boolean));
   state.journals = collectJournals(state.results.filter(Boolean));
   renderJournals();
-  const runId = (state.runId = (state.runId || 0) + 1);
   const bibText = fromPdf ? state.pdfSections?.bibliography || getBibText() : getBibText();
   rememberScan(bibText);
-  lookupJournals(state.journals, () => runId === state.runId && renderJournals()).then(() => {
-    if (runId !== state.runId) return;
-    renderJournals();
-    rememberScan(bibText);
-  });
-  prog.hidden = true;
-  btns.forEach((b) => (b.disabled = false));
+  lookupJournals(state.journals, () => current() && renderJournals())
+    .then(() => {
+      if (!current()) return;
+      renderJournals();
+      rememberScan(bibText);
+    })
+    .catch(() => {});
   renderResults();
   const errs = state.results.filter((r) => r.errors?.length).length;
   if (errs) toast(`${errs} kaynakta veri tabanlarından biri yanıt vermedi. Sonuçlar eksik olabilir.`);
@@ -343,26 +397,51 @@ function rememberScan(bibText) {
   renderHistory();
 }
 
+function dateText(d) {
+  const t = new Date(d);
+  return Number.isNaN(t.getTime()) ? '' : t.toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
 function renderHistory() {
   const list = loadHistory();
   $('#historyCard').hidden = !list.length;
   $('#historyList').innerHTML = list
-    .map((x) => `<li><div><b>${h(x.title)}</b><br><span class="muted small">${h(new Date(x.date).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }))} · ${x.n} kaynak · puan ${x.score ?? '–'}</span></div>
-      <div class="row"><button class="secondary small" data-open="${h(x.id)}">Aç</button><button class="ghost small" data-del="${h(x.id)}" aria-label="Taramayı sil">Sil</button></div></li>`)
+    .map((x) => {
+      const title = String(x.title || 'Adsız tarama');
+      const info = [dateText(x.date), `${Number(x.n) || x.results.length} kaynak`, `puan ${Number(x.score) || '–'}`].filter(Boolean).join(' · ');
+      return `<li><div><b>${h(title)}</b><br><span class="muted small">${h(info)}</span></div>
+      <div class="row"><button type="button" class="secondary small" data-open="${h(x.id)}" aria-label="${h(`Taramayı aç: ${shorten(title, 60)}`)}">Aç</button><button type="button" class="ghost small" data-del="${h(x.id)}" aria-label="${h(`Taramayı sil: ${shorten(title, 60)}`)}">Sil</button></div></li>`;
+    })
     .join('');
+}
+
+/** Cihazda saklanan bir tarama sonucunu gösterilebilir biçime getirir. Bozuk kayıtlar atlanır. */
+function cleanResult(r) {
+  if (!r || typeof r !== 'object' || !r.ref || typeof r.ref !== 'object') return null;
+  const ref = { ...r.ref, raw: String(r.ref.raw ?? ''), authors: Array.isArray(r.ref.authors) ? r.ref.authors.map(String) : [] };
+  const match = r.match && typeof r.match === 'object' ? { ...r.match, authors: Array.isArray(r.match.authors) ? r.match.authors.map(String) : [], title: String(r.match.title ?? '') } : null;
+  return {
+    ...r,
+    ref,
+    match,
+    status: STATUS[r.status] ? r.status : 'unverified',
+    issues: Array.isArray(r.issues) ? r.issues.filter((i) => i && typeof i.text === 'string') : [],
+  };
 }
 
 function openScan(id) {
   const x = loadHistory().find((e) => e.id === id);
   if (!x) return toast('Tarama bulunamadı');
+  const results = x.results.map(cleanResult).filter(Boolean);
+  if (!results.length) return toast('Bu kayıtlı tarama okunamadı. Silip yeniden tarayabilirsiniz.', 5000);
   state.runId = (state.runId || 0) + 1;
-  state.article = x.article || {};
+  state.article = x.article && typeof x.article === 'object' ? x.article : {};
   state.dergipark = null;
-  state.results = x.results;
+  state.results = results;
   state.stats = x.stats;
-  state.styleInfo = x.styleInfo;
-  state.journals = x.journals || [];
-  state.extraFindings = x.extraFindings || [];
+  state.styleInfo = x.styleInfo && typeof x.styleInfo === 'object' && x.styleInfo.counts ? x.styleInfo : null;
+  state.journals = Array.isArray(x.journals) ? x.journals.filter((j) => j && Array.isArray(j.issns) && Array.isArray(j.refs)) : [];
+  state.extraFindings = Array.isArray(x.extraFindings) ? x.extraFindings : [];
   state.source = x.source || 'refs';
   state.dupes = [];
   $('#bibInput').value = x.bibText || '';
@@ -373,7 +452,7 @@ function openScan(id) {
   renderStats();
   renderJournals();
   showMsg($('#fixedMsg'), '');
-  $('#results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('#results').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   toast('Kayıtlı tarama açıldı. Güncel sonuç için Taramayı başlat düğmesine basın.', 5000);
 }
 
@@ -434,7 +513,12 @@ function renderResults() {
 
 function renderStats() {
   const card = $('#statsCard');
-  const lines = statsLines(state.stats);
+  let lines = [];
+  try {
+    lines = state.stats ? statsLines(state.stats) : [];
+  } catch {
+    lines = [];
+  }
   card.hidden = !lines.length;
   if (!lines.length) return;
   card.innerHTML = `<h3>Kaynakça istatistikleri</h3><ul class="stats">${lines.map((l) => `<li>${h(l)}</li>`).join('')}</ul>`;
@@ -465,7 +549,7 @@ function styleLine(si) {
 }
 
 function renderRef(r) {
-  const [label, cls] = STATUS[r.status];
+  const [label, cls] = STATUS[r.status] || STATUS.unverified;
   const m = r.match;
   const links = searchLinks(r.ref);
   const mLinks = [];
@@ -517,7 +601,12 @@ function reportText() {
     if (r.match) lines.push(`   Bulunan kayıt: ${r.match.authors.slice(0, 4).join(', ')} (${r.match.year || '?'}). ${r.match.title}.${r.match.doi ? ` DOI: ${r.match.doi}` : ''}`);
     if (r.suggestion) lines.push(`   Önerilen künye (${STYLE_NAMES[r.suggestion.style]}): ${r.suggestion.text}`);
   }
-  const st = statsLines(state.stats);
+  let st = [];
+  try {
+    st = state.stats ? statsLines(state.stats) : [];
+  } catch {
+    st = [];
+  }
   if (st.length) {
     lines.push('');
     lines.push('KAYNAKÇA İSTATİSTİKLERİ');
@@ -616,13 +705,25 @@ async function loadPdfjs() {
   return pdfjsLib;
 }
 
+// Her dosya açılışına bir kimlik verilir. İlki işlenirken ikinci bir dosya seçilirse ilkinin sonucu yazılmaz.
+let fileRun = 0;
+
 async function openPdf(data, name) {
   const msg = $('#pdfMsg');
+  const run = ++fileRun;
+  const current = () => run === fileRun;
   showMsg(msg, 'PDF açılıyor…');
   try {
     const lib = await loadPdfjs();
     const pdf = await lib.getDocument({ data: new Uint8Array(data), isEvalSupported: false }).promise;
+    if (!current()) {
+      pdf.destroy?.();
+      return;
+    }
+    const old = state.pdf;
     state.pdf = pdf;
+    state.pdfSections = null;
+    state.pdfRefs = null;
     $('#pdfArea .viewer-wrap').hidden = false;
     $('#pdfName').textContent = `${name} · ${pdf.numPages} sayfa`;
     $('#pdfArea').hidden = false;
@@ -635,10 +736,12 @@ async function openPdf(data, name) {
       });
     }
     await state.viewer.open(pdf);
+    if (old && old !== pdf) old.destroy?.();
     $('#vTotal').textContent = pdf.numPages;
     $('#vZoom').textContent = `${Math.round(state.viewer.scale * 100)}%`;
     showMsg(msg, 'Metin çıkarılıyor…');
-    const pages = await extractPages(pdf, (p, n) => showMsg(msg, `Metin çıkarılıyor… ${p}/${n}`));
+    const pages = await extractPages(pdf, (p, n) => current() && showMsg(msg, `Metin çıkarılıyor… ${p}/${n}`));
+    if (!current()) return;
     state.pdfPages = pages;
     state.pdfJoined = joinPages(pages);
     const chars = state.pdfJoined.text.length;
@@ -651,16 +754,22 @@ async function openPdf(data, name) {
     analyzePdf();
     showMsg(msg, '');
   } catch (e) {
-    showMsg(msg, `PDF açılamadı: ${e?.message || e}`, 'bad');
+    if (!current()) return;
+    const why = e?.name === 'PasswordException' ? 'dosya parola korumalı' : e?.name === 'InvalidPDFException' ? 'dosya bozuk ya da PDF değil' : e?.message || e;
+    showMsg(msg, `PDF açılamadı: ${why}. Başka bir dosya seçip yeniden deneyebilirsiniz.`, 'bad');
   }
 }
 
 async function openDocx(data, name) {
   const msg = $('#pdfMsg');
+  const run = ++fileRun;
   showMsg(msg, 'Word dosyası okunuyor…');
   try {
     const d = await docxToText(data);
+    if (run !== fileRun) return;
+    state.pdf?.destroy?.();
     state.pdf = null;
+    state.pdfRefs = null;
     state.pdfPages = null;
     state.pdfJoined = { text: d.text, lines: d.lines, lineIndex: d.lines.map((_, i) => i + 1), unit: 'paragraf' };
     $('#pdfName').textContent = `${name} · ${d.lines.length} paragraf${d.noteCount ? `, ${d.noteCount} dipnot` : ''}`;
@@ -675,6 +784,7 @@ async function openDocx(data, name) {
     analyzePdf();
     showMsg(msg, 'Word belgesi cihazınızda okundu. Sayfa numarası yerine paragraf numarası gösterilir.', 'ok');
   } catch (e) {
+    if (run !== fileRun) return;
     showMsg(msg, `Word dosyası açılamadı: ${e?.message || e}`, 'bad');
   }
 }
@@ -765,6 +875,7 @@ function analyzePdf() {
 async function openDpPdf() {
   const url = state.dergipark?.pdfUrl;
   if (!url) return;
+  if (!online()) return showMsg($('#pdfMsg'), OFFLINE_TEXT, 'bad');
   showMsg($('#pdfMsg'), 'PDF indiriliyor…');
   const r = await fetchDergiparkPdf(url);
   if (r.data) return openPdf(r.data, 'DergiPark PDF');
@@ -798,7 +909,17 @@ function makePrompt() {
 // ---------- Olaylar ----------
 
 function bind() {
-  $$('.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  const tabs = $$('.tabs [role="tab"]');
+  tabs.forEach((b, i) => {
+    b.addEventListener('click', () => switchTab(b.dataset.tab));
+    // Sekmeler arasında sağ-sol ok, Home ve End tuşlarıyla geçilir
+    b.addEventListener('keydown', (e) => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      switchTab(tabs[(to + tabs.length) % tabs.length].dataset.tab, { focus: true });
+    });
+  });
   $('#fetchBtn').addEventListener('click', fetchArticle);
   $('#urlInput').addEventListener('keydown', (e) => e.key === 'Enter' && fetchArticle());
   $('#bibInput').addEventListener('input', () => {
@@ -823,16 +944,25 @@ function bind() {
       : 'Kaynakça panoya kopyalanamadı. Kaynakçayı kendiniz kopyalayıp yeni sekmede açılan Crossref sayfasına yapıştırın.', ok ? 'ok' : 'bad'));
   });
   $('#clearBtn').addEventListener('click', () => {
+    // Süren bir tarama varsa sonuçları artık ekrana yazılmaz
+    state.runId = (state.runId || 0) + 1;
+    $('#progress').hidden = true;
+    [$('#checkBtn'), $('#pdfCheckRefs')].forEach((b) => (b.disabled = false));
     $('#bibInput').value = '';
     $('#urlInput').value = '';
     state.results = [];
+    state.journals = [];
+    state.stats = null;
     state.article = {};
     state.dergipark = null;
     $('#results').hidden = true;
     $('#articleInfo').hidden = true;
     showMsg($('#fetchMsg'), '');
+    showMsg($('#stqMsg'), '');
+    showMsg($('#fixedMsg'), '');
     updateRefCount();
     updateDpButtons();
+    $('#bibInput').focus();
   });
   $('#filters').addEventListener('click', (e) => {
     const b = e.target.closest('.chip');
@@ -899,13 +1029,22 @@ function bind() {
     window.print();
   });
 
+  // Dosya seçme düğmesi klavyeyle de çalışır, gizli dosya kutusunu açar
+  $('#pdfPick').addEventListener('click', () => $('#pdfFile').click());
   $('#pdfFile').addEventListener('change', async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    const buf = await f.arrayBuffer();
+    let buf;
+    try {
+      buf = await f.arrayBuffer();
+    } catch {
+      showMsg($('#pdfMsg'), 'Dosya okunamadı. Yeniden seçmeyi deneyin.', 'bad');
+      return;
+    } finally {
+      e.target.value = '';
+    }
     if (isDocx(f)) openDocx(buf, f.name);
     else openPdf(buf, f.name);
-    e.target.value = '';
   });
   $('#pdfFromDp').addEventListener('click', () => {
     switchTab('pdf');
@@ -925,9 +1064,10 @@ function bind() {
   $('#vPrev').addEventListener('click', () => state.viewer?.goTo((state.viewer.current || 1) - 1));
   $('#vNext').addEventListener('click', () => state.viewer?.goTo((state.viewer.current || 1) + 1));
   $('#vPage').addEventListener('change', (e) => state.viewer?.goTo(Number(e.target.value)));
-  $('#vIn').addEventListener('click', () => ($('#vZoom').textContent = `${Math.round(state.viewer.zoom(1.2) * 100)}%`));
-  $('#vOut').addEventListener('click', () => ($('#vZoom').textContent = `${Math.round(state.viewer.zoom(1 / 1.2) * 100)}%`));
-  $('#vFit').addEventListener('click', () => ($('#vZoom').textContent = `${Math.round(state.viewer.fit() * 100)}%`));
+  const zoomTo = (fn) => state.viewer && state.pdf && ($('#vZoom').textContent = `${Math.round(fn(state.viewer) * 100)}%`);
+  $('#vIn').addEventListener('click', () => zoomTo((v) => v.zoom(1.2)));
+  $('#vOut').addEventListener('click', () => zoomTo((v) => v.zoom(1 / 1.2)));
+  $('#vFit').addEventListener('click', () => zoomTo((v) => v.fit()));
   $('#vSearch').addEventListener('input', (e) => {
     clearTimeout(bind.s);
     bind.s = setTimeout(() => searchPdf(e.target.value), 250);
@@ -977,8 +1117,17 @@ window.addEventListener('beforeinstallprompt', (e) => {
 $('#shareApp').addEventListener('click', () => share({ title: 'Makale Denetim', text: 'Makale kaynakçalarını ücretsiz denetleyen uygulama, üyelik gerektirmez.', url: APP_URL }));
 $('#installBtn').addEventListener('click', async () => {
   if (!deferredPrompt) return;
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
+  const ev = deferredPrompt;
+  deferredPrompt = null;
+  $('#installBtn').hidden = true;
+  try {
+    ev.prompt();
+    await ev.userChoice;
+  } catch {
+    /* pencere açılamadı, tarayıcı menüsünden kurulabilir */
+  }
+});
+window.addEventListener('appinstalled', () => {
   deferredPrompt = null;
   $('#installBtn').hidden = true;
 });

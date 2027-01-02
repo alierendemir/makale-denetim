@@ -11,6 +11,8 @@ export class Viewer {
     this.pages = [];
     this.query = '';
     this.observer = null;
+    // Kaydırma dinleyicisi bir kez eklenir. Her yeni PDF'te yeniden eklenmez.
+    this.el.addEventListener('scroll', () => this.reportPage(), { passive: true });
   }
 
   async open(pdf) {
@@ -58,14 +60,21 @@ export class Viewer {
       (entries) => {
         for (const e of entries) {
           const i = Number(e.target.dataset.page) - 1;
-          if (e.isIntersecting) this.render(i);
+          if (e.isIntersecting) this.renderSafe(i);
         }
         this.reportPage();
       },
       { root: this.el, rootMargin: '600px 0px' },
     );
     this.pages.forEach((p) => this.observer.observe(p.div));
-    this.el.addEventListener('scroll', () => this.reportPage(), { passive: true });
+  }
+
+  /** Bir sayfa çizilemezse okuyucu durmaz, sayfa sonra yeniden denenebilir. */
+  renderSafe(i) {
+    this.render(i).catch(() => {
+      const p = this.pages[i];
+      if (p) p.rendered = 0;
+    });
   }
 
   renderVisible() {
@@ -73,7 +82,7 @@ export class Viewer {
     const bottom = top + this.el.clientHeight;
     this.pages.forEach((p, i) => {
       const t = p.div.offsetTop;
-      if (t + p.div.offsetHeight > top - 600 && t < bottom + 600) this.render(i);
+      if (t + p.div.offsetHeight > top - 600 && t < bottom + 600) this.renderSafe(i);
     });
   }
 
@@ -81,8 +90,10 @@ export class Viewer {
     const p = this.pages[i];
     if (!p || p.rendered === this.scale) return;
     const scale = this.scale;
+    const pdf = this.pdf;
     p.rendered = scale;
-    const page = await this.pdf.getPage(i + 1);
+    const page = await pdf.getPage(i + 1);
+    if (pdf !== this.pdf) return;
     const viewport = page.getViewport({ scale });
     const ratio = Math.min(window.devicePixelRatio || 1, 2.5);
     const canvas = document.createElement('canvas');
@@ -126,7 +137,8 @@ export class Viewer {
 
   goTo(n) {
     const p = this.pages[Math.max(0, Math.min(this.pages.length - 1, n - 1))];
-    if (p) this.el.scrollTo({ top: p.div.offsetTop - 6, behavior: 'smooth' });
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (p) this.el.scrollTo({ top: p.div.offsetTop - 6, behavior: still ? 'auto' : 'smooth' });
   }
 
   zoom(factor) {

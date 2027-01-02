@@ -72,3 +72,18 @@ test('kitap önerisi düzeltilmiş kaynakçaya girmez, önerideki yıl kaynakça
   const fx = correctedBibliography([{ ...kongar, match: m, cmp: { titleSim: 0.95 }, suggestion: s }]);
   assert.equal(fx.text, kongar.ref.raw);
 });
+
+test('son taramalar: tek kalan tarama da silinir, bozuk kayıt listeyi bozmaz', () => {
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  clearHistory();
+  saveScan({ id: 'tek', bibKey: bibKey('tek kaynakça'), results: [] });
+  assert.equal(loadHistory().length, 1);
+  removeScan('tek');
+  assert.equal(loadHistory().length, 0);
+  mem.set('md-history', '{bozuk');
+  assert.deepEqual(loadHistory(), []);
+  mem.set('md-history', JSON.stringify([null, 'x', { id: 'a' }, { id: 'b', results: [] }]));
+  assert.deepEqual(loadHistory().map((x) => x.id), ['b']);
+  delete globalThis.localStorage;
+});
