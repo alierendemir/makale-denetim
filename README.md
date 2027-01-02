@@ -110,7 +110,9 @@ Testler kaynakça ayrıştırmayı, veri tabanı karşılaştırmasını (gerçe
 | `index.html`, `css/app.css`, `js/app.js` | Arayüz |
 | `js/refparse.js` | Kaynakçayı kaynaklara ayırma, künye alanlarını çıkarma |
 | `js/lookup.js` | OpenAlex, Crossref, Semantic Scholar, DataCite, Google Books, Open Library ve ORCID sorguları, karşılaştırma |
-| `js/apps.js` | Altbilgideki "Diğer uygulamalar" listesi. Liste boşken bölüm görünmez |
+| `js/aed-uygulamalar.js` | Altbilgideki "Diğer uygulamalarım" listesi (Ali Eren Demir'in uygulamalarında ortak dosya) |
+| `js/aed-sayac.js` | GoatCounter'a anonim açılış sayımı (uygulamalarda ortak dosya) |
+| `sw.js` | Çevrimdışı önbellek. Bir dosya değiştiğinde `CACHE` adındaki sürümü artırın |
 | `js/score.js` | 1-5 puanlama |
 | `js/dergipark.js` | DergiPark sayfasını okuma |
 | `js/pdftext.js`, `js/viewer.js` | PDF metni ve okuyucu |

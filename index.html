@@ -23,27 +23,30 @@
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
+  <div class="ust-serit">
   <header class="topbar">
     <div class="brand">
       <img src="icons/icon.svg" alt="" width="28" height="28" />
       <span>Makale Denetim</span>
     </div>
     <div class="topbar-actions">
-      <button id="shareApp" class="ghost small" aria-label="Uygulamayı paylaş">Paylaş</button>
-      <button id="installBtn" class="ghost small" hidden>Ana ekrana ekle</button>
+      <button type="button" id="shareApp" class="ghost small" aria-label="Uygulamayı paylaş">Paylaş</button>
+      <button type="button" id="installBtn" class="ghost small" hidden>Ana ekrana ekle</button>
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="refs" aria-selected="true">1. Kaynakça</button>
-    <button role="tab" data-tab="pdf">2. Dosya</button>
-    <button role="tab" data-tab="ai">Yapay zekâ</button>
-    <button role="tab" data-tab="settings">Ayarlar</button>
+  <nav class="tabs" role="tablist" aria-label="Bölümler">
+    <button type="button" role="tab" id="t-refs" data-tab="refs" aria-controls="tab-refs" aria-selected="true">1. Kaynakça</button>
+    <button type="button" role="tab" id="t-pdf" data-tab="pdf" aria-controls="tab-pdf" aria-selected="false" tabindex="-1">2. Dosya</button>
+    <button type="button" role="tab" id="t-ai" data-tab="ai" aria-controls="tab-ai" aria-selected="false" tabindex="-1">Yapay zekâ</button>
+    <button type="button" role="tab" id="t-settings" data-tab="settings" aria-controls="tab-settings" aria-selected="false" tabindex="-1">Ayarlar</button>
   </nav>
+  </div>
 
   <main>
+    <noscript><div class="card"><p>Makale Denetim'in çalışması için tarayıcıda JavaScript açık olmalı.</p></div></noscript>
     <!-- 1. AŞAMA -->
-    <section id="tab-refs" class="tab active">
+    <section id="tab-refs" class="tab active" role="tabpanel" aria-labelledby="t-refs">
       <div class="card">
         <h2>Kaynakça taraması</h2>
         <p class="muted">DergiPark bağlantısını ya da makalenin DOI'sini yazın veya kaynakçayı aşağıya yapıştırın. Her kaynak OpenAlex, Crossref ve Semantic Scholar'da aranır. Kitaplar ayrıca Open Library'de, Ayarlar'a anahtar eklendiyse Google Books'ta da aranır.</p>
@@ -62,7 +65,7 @@
           <span id="refCount" class="muted small"></span>
         </div>
         <p id="stqMsg" class="msg" hidden></p>
-        <div id="progress" class="progress" hidden><div class="bar"></div><span class="ptext"></span></div>
+        <div id="progress" class="progress" hidden role="progressbar" aria-label="Tarama ilerlemesi" aria-valuemin="0"><div class="bar"></div><span class="ptext"></span></div>
       </div>
 
       <div id="historyCard" class="card" hidden>
@@ -109,12 +112,13 @@
     </section>
 
     <!-- 2. AŞAMA -->
-    <section id="tab-pdf" class="tab">
+    <section id="tab-pdf" class="tab" role="tabpanel" aria-labelledby="t-pdf">
       <div class="card">
         <h2>PDF ya da Word incelemesi</h2>
         <p class="muted">Makalenin PDF'ini ya da Word (.docx) dosyasını seçin. Dosya cihazınızdan dışarı gönderilmez, okuma ve çözümleme tarayıcınızda yapılır. Yalnız kaynakların künyeleri veri tabanlarında aranır.</p>
         <div class="row wrap">
-          <label class="filebtn primary">PDF ya da Word seç<input id="pdfFile" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden /></label>
+          <button type="button" id="pdfPick" class="filebtn primary">PDF ya da Word seç</button>
+          <input id="pdfFile" type="file" accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden tabindex="-1" aria-hidden="true" />
           <button id="pdfFromDp" class="secondary" hidden>DergiPark PDF'ini aç</button>
           <span id="pdfName" class="muted small"></span>
         </div>
@@ -151,7 +155,7 @@
     </section>
 
     <!-- YAPAY ZEKÂ -->
-    <section id="tab-ai" class="tab">
+    <section id="tab-ai" class="tab" role="tabpanel" aria-labelledby="t-ai">
       <div class="card">
         <h2>Anlam düzeyinde denetim</h2>
         <p class="muted">"Bu yazar bundan bahsetmiyor", "öz ile özet farklı anlam taşıyor" ya da "metin kadını suçlu gösteriyor" gibi tespitler metni anlamayı gerektirir. Uygulama bunun için makale metnini, özetleri ve kaynakça bulgularını içeren hazır bir istem oluşturur. Kopyalayıp Claude'a yapıştırmanız yeterli, uygulama ek ücret ya da anahtar istemez.</p>
@@ -175,7 +179,7 @@
 
 
     <!-- AYARLAR -->
-    <section id="tab-settings" class="tab">
+    <section id="tab-settings" class="tab" role="tabpanel" aria-labelledby="t-settings">
       <div class="card">
         <h2>Ayarlar</h2>
         <label for="proxyUrl">DergiPark aracı adresi (isteğe bağlı)</label>
